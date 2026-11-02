@@ -84,6 +84,9 @@ For this project, we are switching over to using Docker containers through Singu
 | Pandas/Python | `ghcr.io/bu-cds-bf528/pandas:latest` | Pandas 3.0.1; Python 3.14.3 |
 | Nextflow | SCC Conda environment: `nextflow_latest` | 26.10.4 |
 | Singularity | work/singularity/ | 4.5.1-1.el8 |
+| R | 4.4.3
+| DESeq2 | 1.46.0
+| fgsea | 1.32.4
 
 
 # Resource Requirements

@@ -1,19 +1,22 @@
 ---
 title: "Project 2: RNAseq"
 author: "Jenny Zhao"
-date: "`r Sys.Date()`"
+date: "11/6/2026"
 output:
   html_document:
     toc: true
     toc_float: true
     number_sections: false
+editor_options: 
+  markdown: 
+    wrap: 72
 ---
 
-> **Note:** Sections marked **Instructions:** are scaffolding to guide you. Delete every
-> instruction block once you've filled in the section, so the final document contains
-> only your analysis and writing. Delete this section as well.
-> If there is anything missing here or mistakes, please use the textbook guidelines as the
-> ultimate source of truth.
+> **Note:** Sections marked **Instructions:** are scaffolding to guide
+> you. Delete every instruction block once you've filled in the section,
+> so the final document contains only your analysis and writing. Delete
+> this section as well. If there is anything missing here or mistakes,
+> please use the textbook guidelines as the ultimate source of truth.
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
@@ -28,248 +31,707 @@ library(fgsea)
 
 ```{r load_data}
 # Read in your counts matrix, gene ID / name mapping, and sample metadata
+counts <- read.csv(
+  "results/counts_matrix.csv",
+  row.names = 1,
+  check.names = FALSE
+)
+counts <- as.matrix(counts)
 
+stopifnot(
+  ncol(counts) == 6,
+  !anyDuplicated(rownames(counts)),
+  !anyNA(counts),
+  all(counts >= 0),
+  all(counts == floor(counts))
+)
 ```
 
 # Phase 1: Blind analysis
 
 ## Experimental Design
 
-> **Instructions (1 paragraph):** Using only the sample metadata you were given, describe
-> the experiment:
+> **Instructions (1 paragraph):** Using only the sample metadata you
+> were given, describe the experiment:
 >
-> - How many groups are there, and how many replicates per group?
-> - What covariates are provided (e.g. sex, batch, sequencing run)?
-> - What comparison(s) can this design support? What kinds of effects might it be unable
->   to detect?
-> - What potential confounders would you be concerned about, and can you account for them
->   with the information you have?
+> -   How many groups are there, and how many replicates per group?
+> -   What covariates are provided (e.g. sex, batch, sequencing run)?
+> -   What comparison(s) can this design support? What kinds of effects
+>     might it be unable to detect?
+> -   What potential confounders would you be concerned about, and can
+>     you account for them with the information you have?
 >
 > *Delete this instruction block once you've completed this section.*
 
-
+The supplied dataset contained six human cell-line RNA-seq samples divided into two groups: three control replicates and three experimental replicates. The sample sheets provided sample identifiers and paired-end FASTQ paths but no covariates describing sex, batch, clone, differentiation run, or sequencing run. This design supports a comparison of gene expression between the two conditions using condition as the explanatory variable. With three replicates per group, power to detect small or highly variable effects is limited, and the design cannot independently estimate unrecorded covariate effects or interactions. Potential confounders include differences in genetic background, culture conditions, differentiation efficiency, and processing batch. These could not be accounted for statistically using the supplied metadata, particularly if they coincided with condition.
 
 ## Methods
 
-> **Instructions (as long as needed):** Concisely describe which steps were taken in the
-> analysis of the data, following our conventions for a methods section (see the methods
-> guidelines presentation).
+> **Instructions (as long as needed):** Concisely describe which steps
+> were taken in the analysis of the data, following our conventions for
+> a methods section (see the methods guidelines presentation).
 >
-> - Specify the software versions used and the parameters for each step. If no parameters
->   were changed, state that default parameters were used.
-> - Include any details necessary for someone else to replicate your analysis exactly.
-> - You can exclude details that should not affect the results, such as exact file paths.
-> - Cover both the Nextflow pipeline you developed and the analyses in this notebook.
+> -   Specify the software versions used and the parameters for each
+>     step. If no parameters were changed, state that default parameters
+>     were used.
+> -   Include any details necessary for someone else to replicate your
+>     analysis exactly.
+> -   You can exclude details that should not affect the results, such
+>     as exact file paths.
+> -   Cover both the Nextflow pipeline you developed and the analyses in
+>     this notebook.
 >
 > *Delete this instruction block once you've completed this section.*
 
+### Read processing and quantification
 
+A Nextflow workflow (version 26.10.4) was developed and tested using subsampled reads before processing the full paired-end dataset. Course-provided containers were executed through Singularity on the Boston University Shared Computing Cluster. FastQC 0.12.1 assessed each of the twelve FASTQ files separately using default analysis settings and four allocated threads. No adapter trimming or read filtering was performed.
+
+STAR 2.7.11b generated a reference index from the supplied GRCh38 primary-assembly FASTA and GENCODE v45 primary-assembly GTF annotation. Index generation used --runMode genomeGenerate, --sjdbGTFfile, and 16 threads, with remaining parameters at their defaults. Paired-end reads were aligned using the resulting index, 16 threads, --readFilesCommand zcat, and --outSAMtype BAM Unsorted. Other alignment parameters were left at their defaults. FastQC ZIP reports and STAR final alignment logs were aggregated using MultiQC 1.33 with default parameters.
+
+Gene-level counts were generated from each BAM file using VERSE 0.1.5, the matching GENCODE v45 GTF, the required -S option, and remaining default parameters. A custom Python script using Pandas 3.0.1 combined the six VERSE outputs by gene identifier. The script rejected duplicate identifiers, inconsistent gene sets, missing values, and invalid counts. A separate Python script extracted gene identifiers and gene names from GTF gene records, preserving identifier version suffixes. The scripts ran in the course-provided Python 3.14.3 environment. The final count matrix, gene mapping, and MultiQC report were published as workflow outputs.
+
+### Count filtering and sample quality control
+
+Downstream analysis was performed in R 4.4.3 using DESeq2 1.46.0. Genes were retained if they had at least ten raw counts in at least three samples. This reduced the matrix from 63,241 to 20,579 genes. Distributions of total raw counts per gene were plotted before and after filtering using a log10(count + 1) scale.
+
+For exploratory sample quality control, filtered counts were transformed using DESeq2’s regularized logarithm transformation with blind = TRUE. Principal component analysis used the 500 most variable transformed genes through plotPCA. Euclidean distances between samples were calculated across all retained transformed genes and displayed with hierarchical clustering using pheatmap 1.0.12. All six samples were retained for differential expression analysis.
+
+### Differential expression analysis
+
+DESeq2 modeled raw gene counts using the design ~ condition, with control as the reference level. The standard DESeq workflow estimated size factors and dispersions and performed Wald tests. Results were extracted using the experimental-versus-control contrast and alpha = 0.05, retaining default independent filtering and outlier handling. Genes with nonmissing Benjamini–Hochberg-adjusted p-values below 0.05 were considered significant; no additional fold-change cutoff was imposed. Positive log2 fold changes indicated higher expression in experimental samples. Unshrunken log2 fold changes were used for reporting and pathway ranking. The ten most significant genes were selected by adjusted p-value, with raw p-value used to resolve ties.
+
+### Functional enrichment analysis
+
+DAVID overrepresentation analysis was performed separately for 570 upregulated and 674 downregulated unique gene symbols. A custom background of 20,162 unique symbols with nonmissing DESeq2 adjusted p-values represented genes eligible for selection into the significant lists. Human official gene symbols were submitted, and GO Biological Process Direct, KEGG, and Reactome annotations were examined. The chart used an EASE threshold of 0.1 and a minimum count of two; enrichment significance was assessed using the reported Benjamini-adjusted p-values below 0.05.
+
+Ranked gene-set enrichment analysis used fgsea 1.32.4 and the human MSigDB v2026.2 C2 canonical-pathways gene-symbol collection. All retained genes with finite log2 fold changes and available symbols were eligible, regardless of differential-expression significance. For repeated symbols, the gene with the highest mean normalized count was retained, with gene identifier used to resolve ties. The resulting 20,556 unique symbols were ranked by experimental-versus-control log2 fold change. The fgsea function was run with default parameters and random seed 528. Pathways with adjusted p-values below 0.05 were considered significant. Positive and negative normalized enrichment scores indicated enrichment toward higher and lower experimental expression, respectively. The fifteen most significant pathways were plotted by adjusted p-value.
 
 ## Read Quality Control
 
-> **Instructions (1-2 paragraphs):** Use the MultiQC report or the individual FastQC and
-> STAR logs to evaluate the quality of the reads. At minimum, address each of the following
-> (even if there's no issue, state that there is no issue):
+> **Instructions (1-2 paragraphs):** Use the MultiQC report or the
+> individual FastQC and STAR logs to evaluate the quality of the reads.
+> At minimum, address each of the following (even if there's no issue,
+> state that there is no issue):
 >
-> - The range of the number of reads in all the samples
-> - Any potential issues with the reads as flagged by FastQC
-> - Any overrepresented sequences, or adapter contamination in the reads
-> - The alignment rate of the reads to the reference genome
-> - Multimapping rate
-> - Whether you believe the experiment was of high quality and suitable for downstream
->   analysis. If not, what you would do to improve the quality of the reads?
+> -   The range of the number of reads in all the samples
+> -   Any potential issues with the reads as flagged by FastQC
+> -   Any overrepresented sequences, or adapter contamination in the
+>     reads
+> -   The alignment rate of the reads to the reference genome
+> -   Multimapping rate
+> -   Whether you believe the experiment was of high quality and
+>     suitable for downstream analysis. If not, what you would do to
+>     improve the quality of the reads?
 >
 > *Delete this instruction block once you've completed this section.*
 
+The six samples contained 84.46–118.94 million paired-end read pairs per
+sample, with each mate measuring 100 bases. All twelve FASTQ files
+passed FastQC checks for per-base sequence quality, per-sequence quality
+scores, per-sequence GC content, N content, sequence-length
+distribution, and adapter content. Nevertheless, MultiQC identified six
+overrepresented sequences resembling Illumina adapters. Each appeared in
+one FASTQ report and represented 0.0101–0.0172% of all reads aggregated
+across the report, indicating residual adapter sequences despite the
+passing adapter-content checks. All twelve FASTQs failed the
+sequence-duplication check. Elevated duplication can reflect highly
+abundant transcripts as well as technical amplification, so this flag
+alone cannot establish the extent of PCR duplication.
 
+STAR achieved total alignment rates of 95.83–97.84%, with 91.90–93.99%
+of input read pairs mapping uniquely and approximately 3.74–4.88%
+mapping to multiple loci. Together, the passing sequence-quality checks
+and consistently high alignment rates support proceeding with downstream
+analysis while retaining the duplication and residual-adapter findings
+as limitations. No samples were excluded based on these read-level
+metrics. Sample-level PCA and distance plots will provide additional
+evidence about suitability for differential expression analysis. If
+further inspection identifies substantial adapter contamination in
+individual samples, adapter trimming followed by reassessment of
+alignment and gene counts would be appropriate.
 
 ## Filtering the Counts Matrix
 
-> **Instructions (1-2 paragraphs):** Describe the filtering process you used on the counts
-> matrix.
+> **Instructions (1-2 paragraphs):** Describe the filtering process you
+> used on the counts matrix.
 >
-> - Include two plots showing the distribution of counts before and after filtering
-> - State the number of genes present before and after filtering
-> - Justify in a paragraph why you chose to filter in this way
+> -   Include two plots showing the distribution of counts before and
+>     after filtering
+> -   State the number of genes present before and after filtering
+> -   Justify in a paragraph why you chose to filter in this way
 >
 > *Delete this instruction block once you've completed this section.*
 
 ```{r filter_counts}
 # Filter the counts matrix
+keep <- rowSums(counts >= 10) >= 3
+filtered_counts <- counts[keep, , drop = FALSE]
 
+filter_summary <- data.frame(
+  Stage = c("Before filtering", "After filtering", "Removed"),
+  Genes = c(nrow(counts), nrow(filtered_counts), sum(!keep))
+)
+
+knitr::kable(filter_summary)
+
+# Shared histogram breaks make the plots directly comparable
+count_breaks <- pretty(range(log10(rowSums(counts) + 1)), n = 50)
 ```
+
+The raw count matrix contained `r format(nrow(counts), big.mark = ",")`
+genes across six samples. Genes were retained if they had at least 10
+raw counts in at least three samples. This filter retained
+`r format(nrow(filtered_counts), big.mark = ",")` genes and removed
+`r format(sum(!keep), big.mark = ",")` genes. Requiring expression in
+three samples matches the size of either experimental group and allows
+genes expressed predominantly in one condition to remain eligible for
+analysis. The filter removes genes with consistently low counts, which
+provide limited information for estimating differences between
+conditions. The histograms show the distribution of total counts per
+gene before and after filtering on a log10(count + 1) scale. Raw integer
+counts were preserved for subsequent DESeq2 analysis.
 
 ```{r counts_distribution_before}
 # Plot the distribution of counts before filtering
-
+hist(
+  log10(rowSums(counts) + 1),
+  breaks = count_breaks,
+  col = "grey70",
+  border = "white",
+  main = "Gene counts before filtering",
+  xlab = "log10(total raw counts across six samples + 1)",
+  ylab = "Number of genes"
+)
 ```
 
 ```{r counts_distribution_after}
 # Plot the distribution of counts after filtering
-
+hist(
+  log10(rowSums(filtered_counts) + 1),
+  breaks = count_breaks,
+  col = "steelblue",
+  border = "white",
+  main = "Gene counts after filtering",
+  xlab = "log10(total raw counts across six samples + 1)",
+  ylab = "Number of genes"
+)
 ```
 
 ## Differential Expression Analysis
 
 > **Instructions (3-4 paragraphs):**
 >
-> - Create a table of the top 10 differentially expressed genes and the statistics provided
->   by DESeq2, ranked by adjusted p-value
-> - Choose a padj threshold and report the number of significant genes at this threshold,
->   separated into up- and downregulated
-> - Use the thresholded results to perform a DAVID or Enrichr analysis on the significant
->   genes at your chosen padj threshold
->     - State the background gene set you used and justify it
->     - State whether you submitted up- and downregulated genes together or separately,
->       and why
-> - Perform a GSEA analysis using
->   [fgsea](https://bioconductor.org/packages/release/bioc/html/fgsea.html) on your RNAseq
->   results using the C2 canonical pathways MSigDB dataset and log2 fold change as the
->   ranking metric
-> - Choose a padj threshold for the fgsea analysis and create a plot of your choice that
->   displays the top most significantly enriched pathways
-> - Comment briefly on the results of the DAVID or Enrichr analysis and the table you
->   created, and what it indicates about the biological processes that might differ
->   between groups
-> - Comment briefly on the results of the fgsea analysis by stating what you believe are
->   the main significant pathways of interest and why
-> - Compare the results from your DAVID/Enrichr analysis and your fgsea analysis and
->   comment on any similarities or differences you observe
+> -   Create a table of the top 10 differentially expressed genes and
+>     the statistics provided by DESeq2, ranked by adjusted p-value
+> -   Choose a padj threshold and report the number of significant genes
+>     at this threshold, separated into up- and downregulated
+> -   Use the thresholded results to perform a DAVID or Enrichr analysis
+>     on the significant genes at your chosen padj threshold
+>     -   State the background gene set you used and justify it
+>     -   State whether you submitted up- and downregulated genes
+>         together or separately, and why
+> -   Perform a GSEA analysis using
+>     [fgsea](https://bioconductor.org/packages/release/bioc/html/fgsea.html)
+>     on your RNAseq results using the C2 canonical pathways MSigDB
+>     dataset and log2 fold change as the ranking metric
+> -   Choose a padj threshold for the fgsea analysis and create a plot
+>     of your choice that displays the top most significantly enriched
+>     pathways
+> -   Comment briefly on the results of the DAVID or Enrichr analysis
+>     and the table you created, and what it indicates about the
+>     biological processes that might differ between groups
+> -   Comment briefly on the results of the fgsea analysis by stating
+>     what you believe are the main significant pathways of interest and
+>     why
+> -   Compare the results from your DAVID/Enrichr analysis and your
+>     fgsea analysis and comment on any similarities or differences you
+>     observe
 >
 > *Delete this instruction block once you've completed this section.*
 
 ```{r deseq2}
 # Run DESeq2
+sample_info <- data.frame(
+  row.names = colnames(filtered_counts),
+  condition = factor(
+    c("control", "control", "control",
+      "experimental", "experimental", "experimental"),
+    levels = c("control", "experimental")
+  )
+)
 
+stopifnot(identical(
+  rownames(sample_info),
+  colnames(filtered_counts)
+))
+
+dds <- DESeqDataSetFromMatrix(
+  countData = filtered_counts,
+  colData = sample_info,
+  design = ~ condition
+)
+
+dds <- DESeq(dds)
+
+res <- results(
+  dds,
+  contrast = c("condition", "experimental", "control"),
+  alpha = 0.05
+)
+
+summary(res)
+resultsNames(dds)
 ```
 
 ```{r top10_table}
 # Table of the top 10 DE genes ranked by padj
+gene_map <- read.delim(
+  "results/gene_id_name.tsv",
+  stringsAsFactors = FALSE
+)
 
+res_table <- as.data.frame(res)
+res_table$gene_id <- rownames(res_table)
+res_table$gene_name <- gene_map$gene_name[
+  match(res_table$gene_id, gene_map$gene_id)
+]
+
+res_table <- res_table[
+  order(res_table$padj, res_table$pvalue, na.last = TRUE),
+]
+
+top10 <- head(
+  res_table[!is.na(res_table$padj) & res_table$padj < 0.05, ],
+  10
+)
+
+top10_display <- top10[, c(
+  "gene_id", "gene_name", "baseMean", "log2FoldChange",
+  "lfcSE", "stat", "pvalue", "padj"
+)]
+
+top10_display$pvalue <- format(
+  top10_display$pvalue, scientific = TRUE, digits = 3
+)
+top10_display$padj <- format(
+  top10_display$padj, scientific = TRUE, digits = 3
+)
+
+knitr::kable(top10_display, row.names = FALSE, digits = 4)
 ```
 
 ```{r significant_genes}
 # Number of significant genes at your padj threshold, split into up- and downregulated
+significant <- !is.na(res_table$padj) & res_table$padj < 0.05
 
+de_summary <- data.frame(
+  Direction = c("Upregulated", "Downregulated", "Total significant"),
+  Genes = c(
+    sum(significant & res_table$log2FoldChange > 0),
+    sum(significant & res_table$log2FoldChange < 0),
+    sum(significant)
+  )
+)
+
+knitr::kable(de_summary, row.names = FALSE)
+
+dir.create("analysis_results", showWarnings = FALSE)
+write.csv(
+  res_table,
+  "analysis_results/deseq2_results.csv",
+  row.names = FALSE
+)
 ```
 
 ```{r enrichment_input}
 # Prepare / write out gene lists and background for DAVID or Enrichr
+# Match the background to genes eligible for significance selection
+eligible <- !is.na(res_table$padj)
 
+background_genes <- sort(unique(
+  res_table$gene_name[eligible]
+))
+
+up_genes <- sort(unique(
+  res_table$gene_name[
+    eligible &
+    res_table$padj < 0.05 &
+    res_table$log2FoldChange > 0
+  ]
+))
+
+down_genes <- sort(unique(
+  res_table$gene_name[
+    eligible &
+    res_table$padj < 0.05 &
+    res_table$log2FoldChange < 0
+  ]
+))
+
+dir.create("analysis_results", showWarnings = FALSE)
+
+writeLines(background_genes, "analysis_results/enrichment_background.txt")
+writeLines(up_genes, "analysis_results/upregulated_symbols.txt")
+writeLines(down_genes, "analysis_results/downregulated_symbols.txt")
+
+data.frame(
+  List = c("Background", "Upregulated", "Downregulated"),
+  Unique_symbols = c(
+    length(background_genes),
+    length(up_genes),
+    length(down_genes)
+  )
+)
 ```
 
 ## Sample Quality Control
 
-> **Instructions (2 paragraphs):** Evaluate your samples before performing differential
-> expression. These plots tell you whether your downstream results can be trusted.
+> **Instructions (2 paragraphs):** Evaluate your samples before
+> performing differential expression. These plots tell you whether your
+> downstream results can be trusted.
 >
-> - Following the DESeq2 vignette, normalize the filtered counts using the rlog
->   transformation or the variance-stabilizing transformation
-> - Perform PCA on the normalized counts matrix and overlay the sample information in a
->   biplot of PC1 vs. PC2
-> - Create a heatmap or graphic of the sample-to-sample distances for the experiment
-> - Do the samples cluster by experimental group? Are any samples outliers? Do any
->   covariates appear to explain the variation better than the experimental groups?
-> - Based only on these plots, would you proceed to differential expression with all
->   samples as they are? If not, what would you change, and why?
+> -   Following the DESeq2 vignette, normalize the filtered counts using
+>     the rlog transformation or the variance-stabilizing transformation
+> -   Perform PCA on the normalized counts matrix and overlay the sample
+>     information in a biplot of PC1 vs. PC2
+> -   Create a heatmap or graphic of the sample-to-sample distances for
+>     the experiment
+> -   Do the samples cluster by experimental group? Are any samples
+>     outliers? Do any covariates appear to explain the variation better
+>     than the experimental groups?
+> -   Based only on these plots, would you proceed to differential
+>     expression with all samples as they are? If not, what would you
+>     change, and why?
 >
 > *Delete this instruction block once you've completed this section.*
 
+Filtered counts were transformed using DESeq2’s regularized logarithm
+transformation with blind dispersion estimation for exploratory sample
+quality control. PCA, calculated using the 500 most variable genes by
+default, showed that PC1 explained 86% of the variance and PC2 explained
+10%. All three controls clustered on the negative side of PC1, whereas
+experimental replicates 1 and 2 clustered closely together on the
+positive side. Experimental replicate 3 occupied an intermediate
+position on PC1 and separated from the other samples along PC2. The
+sample-distance heatmap, calculated across all retained genes after
+transformation, similarly showed close similarity between experimental
+replicates 1 and 2, while experimental replicate 3 joined the
+control-containing branch.
+
+Experimental replicate 3 therefore showed atypical expression relative
+to the other experimental replicates. Its total assigned count of 89.17
+million and DESeq2 size factor of 0.995 were comparable to the other
+experimental samples, providing no obvious library-depth explanation for
+this pattern. Only condition labels were available, so contributions
+from batch, clone, differentiation efficiency, or other covariates could
+not be assessed. All six samples were retained in the primary
+differential expression analysis because no independent technical
+evidence justified excluding a sample. The atypical replicate limits
+confidence in the consistency of the experimental response and warrants
+investigation of sample provenance and additional metadata.
+
 ```{r normalize}
 # Normalize the filtered counts (rlog or VST)
-
+# Transform counts for visualization; DESeq2 testing uses raw counts
+rld <- rlog(dds, blind = TRUE)
 ```
 
 ```{r pca}
 # PCA biplot of PC1 vs. PC2 with sample information overlaid
+pca_data <- plotPCA(
+  rld,
+  intgroup = "condition",
+  returnData = TRUE
+)
+percent_var <- round(100 * attr(pca_data, "percentVar"))
 
+ggplot(pca_data, aes(PC1, PC2, color = condition)) +
+  geom_point(size = 3) +
+  geom_text(
+    aes(label = name),
+    vjust = -0.8,
+    show.legend = FALSE
+  ) +
+  labs(
+    x = paste0("PC1: ", percent_var[1], "% variance"),
+    y = paste0("PC2: ", percent_var[2], "% variance"),
+    color = "Condition"
+  ) +
+  theme_bw()
 ```
 
 ```{r sample_distances}
 # Heatmap or graphic of sample-to-sample distances
+sample_dist <- dist(t(assay(rld)))
+distance_matrix <- as.matrix(sample_dist)
 
+pheatmap::pheatmap(
+  distance_matrix,
+  clustering_distance_rows = sample_dist,
+  clustering_distance_cols = sample_dist,
+  annotation_col = sample_info,
+  main = "Sample distances: rlog-transformed counts"
+)
 ```
 
 ## DAVID / Enrichr results
 
+DAVID enrichment analysis was performed separately for 570 upregulated
+and 674 downregulated gene symbols, using 20,162 unique symbols eligible
+for differential-expression significance testing as the custom
+background. GO Biological Process Direct, KEGG, and Reactome annotations
+were examined, with Benjamini-adjusted p-values below 0.05 considered
+significant. Separate analyses preserved the direction of expression
+changes.
 
+Upregulated genes were enriched for extracellular matrix organization,
+IGF transport regulation, cell adhesion, and integrin-related functions.
+Extracellular matrix organization included 42 upregulated genes and had
+an adjusted p-value of 8.35 × 10⁻¹¹. Downregulated genes were enriched
+for neuronal-system annotations, nervous system development, GPCR
+signaling, and GABAergic synapse. Regulation of beta-cell development
+was also enriched, involving 11 genes with an adjusted p-value of 1.17 ×
+10⁻³. Together, these findings suggest differences in extracellular
+interactions and developmental signaling between conditions. These
+overlapping annotation terms describe associations among differentially
+expressed genes rather than direct measurements of pathway activity.
 
 ```{r fgsea}
 # Run fgsea using C2 canonical pathways and log2 fold change as the ranking metric
+library(fgsea)
 
+pathways <- gmtPathways(
+  "gene_sets/c2.cp.v2026.2.Hs.symbols.gmt"
+)
+
+# Include all retained genes with usable symbols and fold changes
+rank_table <- res_table[
+  !is.na(res_table$gene_name) &
+    res_table$gene_name != "" &
+    is.finite(res_table$log2FoldChange),
+]
+
+# Resolve repeated symbols using highest mean expression
+rank_table <- rank_table[
+  order(-rank_table$baseMean, rank_table$gene_id),
+]
+rank_table <- rank_table[
+  !duplicated(rank_table$gene_name),
+]
+
+ranks <- setNames(
+  rank_table$log2FoldChange,
+  rank_table$gene_name
+)
+ranks <- sort(ranks, decreasing = TRUE)
+
+set.seed(528)
+
+fgsea_results <- fgsea(
+  pathways = pathways,
+  stats = ranks
+)
+
+fgsea_results <- fgsea_results[
+  order(fgsea_results$padj),
+]
+
+fgsea_significant <- fgsea_results[
+  !is.na(fgsea_results$padj) &
+    fgsea_results$padj < 0.05,
+]
+
+data.frame(
+  Ranked_symbols = length(ranks),
+  Pathways_returned = nrow(fgsea_results),
+  Significant_pathways = nrow(fgsea_significant),
+  Positive_NES = sum(fgsea_significant$NES > 0),
+  Negative_NES = sum(fgsea_significant$NES < 0)
+)
+
+fgsea_top10 <- as.data.frame(head(fgsea_results, 10))[
+  , c("pathway", "size", "NES", "pval", "padj")
+]
+
+# Spaces allow pathway names to wrap
+fgsea_top10$pathway <- gsub("_", " ", fgsea_top10$pathway)
+
+fgsea_top10$pval <- format(
+  fgsea_top10$pval, scientific = TRUE, digits = 3
+)
+fgsea_top10$padj <- format(
+  fgsea_top10$padj, scientific = TRUE, digits = 3
+)
+
+knitr::kable(
+  fgsea_top10,
+  format = "html",
+  row.names = FALSE,
+  digits = 3,
+  col.names = c("Pathway", "Size", "NES", "P-value", "Adjusted P"),
+  table.attr = 'style="width:100%; table-layout:fixed; overflow-wrap:anywhere;"'
+)
+
+# Save complete results, including leading-edge genes
+saveRDS(fgsea_results, "analysis_results/fgsea_results.rds")
 ```
 
-```{r fgsea_plot}
+```{r fgsea_plot, fig.width=11, fig.height=9}
 # Plot the top significantly enriched pathways
+plot_data <- as.data.frame(fgsea_significant)
+plot_data <- head(
+  plot_data[order(plot_data$padj), ],
+  15
+)
 
+plot_data$label <- stringr::str_wrap(
+  gsub("_", " ", plot_data$pathway),
+  width = 55
+)
+
+plot_data$label <- factor(
+  plot_data$label,
+  levels = rev(plot_data$label)
+)
+
+ggplot(
+  plot_data,
+  aes(x = NES, y = label, fill = NES > 0)
+) +
+  geom_col() +
+  geom_vline(xintercept = 0, color = "grey40") +
+  scale_fill_manual(
+    values = c("FALSE" = "steelblue", "TRUE" = "coral"),
+    labels = c("Lower in experimental", "Higher in experimental"),
+    name = NULL
+  ) +
+  labs(
+    title = "Top 15 significant canonical pathways",
+    subtitle = "Ranked by adjusted p-value; FDR < 0.05",
+    x = "Normalized enrichment score (NES)",
+    y = NULL
+  ) +
+  theme_bw() +
+  theme(legend.position = "bottom")
 ```
 
 ## fgsea results
 
+GSEA used 20,556 unique gene symbols ranked by
+experimental-versus-control log2 fold change, without filtering by
+differential-expression significance. Human C2 canonical pathways from
+MSigDB v2026.2 were analyzed using fgsea. Of 4,275 returned pathways, 32
+had adjusted p-values below 0.05: 16 had positive normalized enrichment
+scores (NES) and 16 had negative scores.
 
+The strongest result was Reactome Neuronal System, enriched toward lower
+expression in experimental samples (NES = −1.96, adjusted p = 6.63 ×
+10⁻⁷). Other negatively enriched pathways included chemical synaptic
+transmission, neuronal differentiation, potassium channels, and
+regulation of beta-cell development; the latter had NES = −2.04 and
+adjusted p = 0.0104. Positively enriched pathways included the p53
+downstream pathway (NES = 2.09, adjusted p = 0.00226), collagen fibril
+assembly (NES = 2.09, adjusted p = 0.0104), integrin signaling, and
+extracellular matrix organization. These results suggest coordinated
+expression differences involving developmental signaling, extracellular
+interactions, and stress-associated genes. Pathway enrichment does not
+directly establish changes in pathway activity.
 
 ## Comparing DAVID/Enrichr and fgsea
 
+DAVID and GSEA supported similar broad patterns. Extracellular matrix
+organization and integrin-related functions were enriched among
+upregulated genes in DAVID and showed positive NES in GSEA.
+Neuronal-system annotations, GPCR signaling, and regulation of beta-cell
+development were enriched among downregulated genes in DAVID and showed
+negative NES in GSEA. Agreement between these approaches strengthens the
+evidence for these expression patterns, although both analyses use the
+same underlying dataset and overlapping pathway annotations.
 
+The methods address different questions. DAVID tested overrepresentation
+within separate lists of genes meeting adjusted p \< 0.05, whereas GSEA
+assessed the positions of pathway genes throughout the ranked expression
+results. Differences in findings and significance can therefore arise
+from the differential-expression cutoff, gene-set membership, identifier
+mapping, and statistical method. The atypical expression profile of
+experimental replicate 3 remains a limitation for both analyses.
 
 ## Interpretations
 
-> **Instructions (2-3 paragraphs):** Using the number and direction of your DE genes, along
-> with your pathway and enrichment results:
+> **Instructions (2-3 paragraphs):** Using the number and direction of
+> your DE genes, along with your pathway and enrichment results:
 >
-> - Speculate broadly on the major changes caused by the experimental condition
-> - Which results most strongly support your speculation?
+> -   Speculate broadly on the major changes caused by the experimental
+>     condition
+> -   Which results most strongly support your speculation?
 >
 > *Delete this instruction block once you've completed this section.*
 
+At an adjusted p-value threshold of 0.05, the experimental condition was associated with 1,244 differentially expressed genes, including 570 upregulated and 674 downregulated genes. The enrichment results suggest changes in developmental programs, cell signaling, and interactions with the extracellular environment. Rather than indicating a uniform increase or decrease in transcription, the results support a shift in the expression of particular functional groups.
 
+The strongest support for this interpretation comes from agreement between DAVID and GSEA. Extracellular matrix organization and integrin-related functions were enriched among upregulated genes and had positive enrichment scores in GSEA. Conversely, neuronal-system annotations, GPCR signaling, and regulation of beta-cell development were associated with lower expression in experimental samples. The neuronal-system pathway was the strongest GSEA result (NES = −1.96, adjusted p = 6.63 × 10⁻⁷). These annotations suggest changes in developmental and signaling functions, but do not establish the presence or loss of a particular cell type. Positive enrichment of the p53 downstream pathway also suggests a possible stress-associated component, although pathway activity was not measured directly.
+
+An alternative explanation is that the groups differed in cell-state composition or differentiation efficiency, rather than showing only expression changes within equivalent cells. Experimental replicate 3 differed substantially from the other experimental replicates in both PCA and sample-distance analysis, despite comparable assigned-count depth and a size factor near 1. All samples were retained because there was no independent evidence of technical failure. However, this variability limits confidence in a consistent experimental response. Additional sample metadata and validation in independent cultures are needed before attributing the observed patterns specifically to the experimental manipulation.
 
 ## Your Conclusions and Follow-up
 
 > **Instructions:**
 >
-> - Propose two to three additional experiments you might do to validate your findings.
->   You do not have to do them; just propose them and anticipate what they would show you
->   if your findings held, and what result would convince you that your findings were
->   wrong.
-> - Propose at least two follow-up experiments that would extend or expand on your
->   findings.
+> -   Propose two to three additional experiments you might do to
+>     validate your findings. You do not have to do them; just propose
+>     them and anticipate what they would show you if your findings
+>     held, and what result would convince you that your findings were
+>     wrong.
+> -   Propose at least two follow-up experiments that would extend or
+>     expand on your findings.
 >
 > *Delete this instruction block once you've completed this section.*
 
+Overall, the experimental condition was associated with reduced expression of genes involved in developmental and signaling functions and increased expression of genes associated with extracellular matrix organization and cell interactions. These patterns were supported by both threshold-based enrichment and ranked GSEA. They provide hypotheses about the biological response, but do not establish a mechanism or distinguish changes within cells from differences in cell composition.
+
 ### Validation experiments
 
+1. Validate representative expression changes in independent cultures. Select several upregulated extracellular-matrix or integrin-associated genes and several downregulated developmental or signaling genes from the differential-expression and GSEA leading-edge results. Measure their expression by RT-qPCR using validated reference genes and independent biological replicates. Consistent changes in the predicted directions would support the RNA-seq findings. Absent or reversed changes across independent cultures would weaken the conclusion that these patterns are reproducible.
+
+2. Measure developmental markers and cell composition. Use flow cytometry or quantitative immunofluorescence to measure pancreatic endocrine-lineage markers, such as NEUROG3, NKX6.1, and insulin, using markers appropriate to the differentiation stage. A shift in marker-positive cell proportions or marker intensity would support an altered developmental state. Comparable marker profiles across groups would weaken the interpretation of a broad differentiation difference and suggest that more specific signaling changes should be investigated.
+
+3. Validate extracellular-matrix changes at the protein level. Measure selected matrix proteins or integrin-associated proteins supported by the RNA-seq results using immunofluorescence, immunoblotting, or a matrix-deposition assay. Increased protein abundance or matrix deposition in experimental cultures would support the transcriptional enrichment results. Unchanged protein levels would indicate that the RNA changes do not necessarily translate into altered extracellular-matrix abundance.
 
 
 ### Follow-up experiments
 
+1. Profile a differentiation time course. Collect independent control and experimental cultures at several stages before and after the sampled stage, recording differentiation batch and relevant culture metadata. RNA-seq and marker measurements could reveal whether the experimental condition causes delayed development, a persistent change in cell state, or a transient response. A delayed trajectory would predict that experimental cultures eventually approach the control expression pattern; a persistent divergence would support a more lasting effect.
 
+2. Use single-cell RNA-seq to distinguish cell composition from changes within cell types. Analyze additional control and experimental cultures with independent biological replication. Compare cell-state proportions and expression within matched cell populations, using the culture rather than each individual cell as the unit of biological replication. Differences mainly in population proportions would support a composition-based explanation, whereas persistent differences within comparable populations would support changes within cells.
+
+3. Test whether extracellular interactions contribute to the developmental phenotype. First validate the relevant matrix or integrin changes, then perturb a supported extracellular-matrix component or integrin interaction under controlled conditions. Measure developmental markers, viability, and representative expression changes. Reversal of the developmental phenotype would support a functional contribution from extracellular signaling; no reversal would suggest that the matrix-associated changes are consequences or parallel responses rather than a primary driver.
 
 # Phase 2: Informed analysis
 
-> **Note:** Do not revise your Phase 1 interpretation. Phase 2 is meant as a way to compare
-> your results with the published work.
+> **Note:** Do not revise your Phase 1 interpretation. Phase 2 is meant
+> as a way to compare your results with the published work.
 
 ## Introduction
 
 > **Instructions (1 paragraph):**
 >
-> - What is the biological background of the study?
-> - Why was the study performed?
-> - Why did the authors use the bioinformatic techniques they did?
+> -   What is the biological background of the study?
+> -   Why was the study performed?
+> -   Why did the authors use the bioinformatic techniques they did?
 >
 > *Delete this instruction block once you've completed this section.*
-
-
 
 ## Replicate Figures 3C and 3F
 
 > **Instructions (3-4 paragraphs):**
 >
-> - Create a volcano plot similar to the one seen in figure 3C
-> - Use your DAVID/Enrichr or fgsea results and create a plot resembling figure 3F but with
->   your findings. You do not need to use the same pathways as they did.
-> - Read their discussion of their results and address the numbered questions below.
+> -   Create a volcano plot similar to the one seen in figure 3C
+> -   Use your DAVID/Enrichr or fgsea results and create a plot
+>     resembling figure 3F but with your findings. You do not need to
+>     use the same pathways as they did.
+> -   Read their discussion of their results and address the numbered
+>     questions below.
 >
 > *Delete this instruction block once you've completed this section.*
 
@@ -285,9 +747,9 @@ library(fgsea)
 
 ### 1. Up- and downregulated genes
 
-> **Instructions:** Compare how many significant genes are up- and downregulated in their
-> findings and yours (using their significance threshold). List how many you find vs. how
-> many they report.
+> **Instructions:** Compare how many significant genes are up- and
+> downregulated in their findings and yours (using their significance
+> threshold). List how many you find vs. how many they report.
 >
 > *Delete this instruction block once you've completed this section.*
 
@@ -296,63 +758,60 @@ library(fgsea)
 
 ```
 
-|                | Your results | Reported in paper |
-|----------------|--------------|-------------------|
-| Upregulated    |              |                   |
-| Downregulated  |              |                   |
-
-
+|               | Your results | Reported in paper |
+|---------------|--------------|-------------------|
+| Upregulated   |              |                   |
+| Downregulated |              |                   |
 
 ### 2. Enrichment comparison
 
-> **Instructions:** Compare their enrichment results with your DAVID/Enrichr and fgsea
-> analyses. Comment on any differences you observe.
+> **Instructions:** Compare their enrichment results with your
+> DAVID/Enrichr and fgsea analyses. Comment on any differences you
+> observe.
 >
 > *Delete this instruction block once you've completed this section.*
-
-
 
 ### 3. Sources of discrepancy
 
-> **Instructions:** List the candidate sources of discrepancy between your results and
-> theirs (e.g. genome and annotation versions, aligner, filtering, normalization,
-> thresholds, multiple testing correction). Using the paper's methods as evidence, comment
-> on at least two candidate sources you believe contribute the most to the differences you
-> observe.
+> **Instructions:** List the candidate sources of discrepancy between
+> your results and theirs (e.g. genome and annotation versions, aligner,
+> filtering, normalization, thresholds, multiple testing correction).
+> Using the paper's methods as evidence, comment on at least two
+> candidate sources you believe contribute the most to the differences
+> you observe.
 >
-> - For each candidate source, propose a follow-up analysis or experiment that would reveal
->   whether it was the likely source of the differences. **You do not need to actually do
->   this analysis, just propose how.**
+> -   For each candidate source, propose a follow-up analysis or
+>     experiment that would reveal whether it was the likely source of
+>     the differences. **You do not need to actually do this analysis,
+>     just propose how.**
 >
 > *Delete this instruction block once you've completed this section.*
-
-
 
 ## Comparing Interpretations
 
-> **Instructions (2-3 paragraphs):** Return to your first interpretations about the major
-> biological pathways implicated in the results:
+> **Instructions (2-3 paragraphs):** Return to your first
+> interpretations about the major biological pathways implicated in the
+> results:
 >
-> - Did the authors emphasize any genes or pathways that were weak or absent in your
->   results? How strongly do you think their data support those claims?
-> - Which of your findings agree with the authors'? Does reaching the same result through
->   a different pipeline make you more or less confident in it, and why?
+> -   Did the authors emphasize any genes or pathways that were weak or
+>     absent in your results? How strongly do you think their data
+>     support those claims?
+> -   Which of your findings agree with the authors'? Does reaching the
+>     same result through a different pipeline make you more or less
+>     confident in it, and why?
 >
 > *Delete this instruction block once you've completed this section.*
-
-
 
 ## Conclusions
 
 > **Instructions (1-2 paragraphs):**
 >
-> - Compare your first conclusions with those made by the paper. Did they propose any
->   follow-up experiments or perform any validation? What was different between what you
->   proposed and what they did or proposed in the text?
+> -   Compare your first conclusions with those made by the paper. Did
+>     they propose any follow-up experiments or perform any validation?
+>     What was different between what you proposed and what they did or
+>     proposed in the text?
 >
 > *Delete this instruction block once you've completed this section.*
-
-
 
 # Session Info
 
