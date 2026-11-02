@@ -88,23 +88,31 @@ For this project, we are switching over to using Docker containers through Singu
 
 | Tool | Env file | Version |
 |---|---|---|
-| FastQC |  |  |
-| MultiQC|  |  |
-| STAR |  |  |
-| VERSE |  |  |
-| Pandas/Python |  |  |
-| Biopython/Python |  |  |
-| Nextflow | 26.10.4| |
+| FastQC | ghcr.io/bu-cds-bf528/fastqc:latest |  |
+| MultiQC| ghcr.io/bu-cds-bf528/multiqc:latest |  |
+| STAR | ghcr.io/bu-cds-bf528/star:latest |  |
+| VERSE | ghcr.io/bu-cds-bf528/verse:latest |  |
+| Pandas/Python | ghcr.io/bu-cds-bf528/pandas:latest |  |
+| Biopython/Python | ghcr.io/bu-cds-bf528/biopython:latest |  |
+| Nextflow | | 26.10.4 |
 
 
 # Resource Requirements
 
 | CPUs | RAM | Label | Process |
 |---|---|---|---|
-|  |  | `process_single` |  |
-|  |  | `process_low` |  |
-|  |  | `process_medium` |  |
-|  |  | `process_high` |  |
+| 4 | N/A | `process_low` | FASTQC |
+| 1 | N/A | `process_single` | PARSE_GTF |
+| 16 | mem_per_core=4G, 64GB | `process_high` | STAR_INDEX |
+| 16 | mem_per_core=4G, 64GB | `process_high` | STAR_ALIGN |
+| 1 | N/A | `process_single` | MULTIQC |
+| 1 | N/A | `process_single` | VERSE |
+| 1 | N/A | `process_single` | CONCAT_CTS |
+Resource choices were guided by the instructor-provided execution report. STAR indexing and alignment used 16 CPUs and reached peak virtual-memory values of approximately 38.5 GiB and 31.1 GiB, respectively. Both STAR processes request 16 slots with mem_per_core=4G to provide memory headroom. They also request AVX2-capable nodes after an initial STAR indexing task failed with an illegal-instruction error. The retry progressed through genome and annotation loading into suffix-array construction. Actual resource usage and task completion will be reviewed in the subset-run execution report.
+
+The STAR CPU allocations match the reference run. The STAR memory request provides headroom above its measured indexing and alignment memory usage. Both STAR processes additionally request AVX2-capable nodes following an illegal-instruction failure.
+
+VERSE currently requests one CPU, whereas the reference run allocated eight. The reference VERSE command did not explicitly increase its counting threads, so its eight-CPU allocation is not treated as evidence that eight CPUs are required. Resource choices will be reviewed against the current workflow’s execution report after completion.
 
 # Success Criteria
 

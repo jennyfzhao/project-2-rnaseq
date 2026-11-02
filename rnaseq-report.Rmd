@@ -1,6 +1,6 @@
 ---
 title: "Project 2: RNAseq"
-author: "Your Name"
+author: "Jenny Zhao"
 date: "`r Sys.Date()`"
 output:
   html_document:
