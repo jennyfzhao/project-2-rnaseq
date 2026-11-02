@@ -31,9 +31,8 @@ This workflow will process paired-end RNA-seq data from six human cell-line samp
 
 # Inputs
 
-> *Delete this instruction block once you've completed this section.*
 - Development samplesheet: `subset_samplesheet.csv`, which is accessed through `params.subset_reads`
-- Full-data samplesheet: `full_samplesheet.csv`, which is accessed trhough `params.full_reads` and later used in the full-data stage.
+- Full-data samplesheet: `full_samplesheet.csv`, which is accessed through `params.full_reads` and later used in the full-data stage.
 - Samplesheet columns: `name`, `r1`, `r2`
 - Samples: 3 control and 3 experimental samples, a total of 6 samples
 - Sequencing files: 12 gzipped FASTQs: 1 R1 and 1 R2 per sample
@@ -66,60 +65,61 @@ Per pipeline run:
 | STAR genome indexing | Record containing FASTA and GTF paths | Supplied references |
 | STAR alignment | Paired-sample record and STAR index directory | Input samplesheet and STAR genome indexing |
 | MultiQC | List of FastQC ZIP paths and STAR final-log paths | FastQC and STAR alignment |
-| VERSE quantification | STAR output record containing sample identity and BAM and separate GTF path | STAR alignment and supplied annotation |
+| VERSE quantification | STAR output record containing sample name, BAM and log paths; separate GTF path | STAR alignment and supplied annotation |
 | Counts concatenation | List of all 6 VERSE count-file paths | VERSE quantification |
 
 # Development Workflow
 
-Every process defines a `stub:` run that produces placeholder output files. All of
-the stub runs should use the name from the CSV to identify outputs by their species
-of origin.
-
-Every process will define a stub block that creates placeholder outputs matching its output declaration. During development, the workflow will be run with `-stub` to check channel connections, task counts, and output naming before executing real tools. Sample-specific placeholders will retain sample identity. FastQC placeholders will use the FASTQ basename so R1 and R2 outputs remain distinct. The STAR-index stub will create a directory. Successful stub execution will validate workflow structure but will not establish that real alignments, counts, or QC results are correct. Real execution will first be validated using the supplied subset data.
+Every process will define a stub block that creates placeholder outputs matching its output declaration. During development, the workflow will be run with `-stub` to check channel connections, task counts, and output naming before executing real tools. Sample-specific placeholders will retain sample identity. FastQC placeholders will use the FASTQ basename so R1 and R2 outputs remain distinct. The STAR-index stub will create a directory. Successful stub execution will validate workflow structure but will not establish that real alignments, counts, or QC results are correct. Real execution will first be validated using the supplied subset data. The complete workflow passed stub testing with 28 tasks. Real execution on the subset data subsequently completed, including all seven processing stages.
 
 # Environment and Reproducibility
 For this project, we are switching over to using Docker containers through Singularity.
 
-> **Instructions:** Look at the [Pipeline Containers](https://github.com/bu-cds-bf528/pipeline_containers)
-> repository and fill in which versions of tools were used in your pipeline.
->
-> *Delete this instruction block once you've completed this section.*
-
-
 | Tool | Env file | Version |
 |---|---|---|
-| FastQC | ghcr.io/bu-cds-bf528/fastqc:latest |  |
-| MultiQC| ghcr.io/bu-cds-bf528/multiqc:latest |  |
-| STAR | ghcr.io/bu-cds-bf528/star:latest |  |
-| VERSE | ghcr.io/bu-cds-bf528/verse:latest |  |
-| Pandas/Python | ghcr.io/bu-cds-bf528/pandas:latest |  |
-| Biopython/Python | ghcr.io/bu-cds-bf528/biopython:latest |  |
-| Nextflow | | 26.10.4 |
+| FastQC | `ghcr.io/bu-cds-bf528/fastqc:latest` | 0.12.1 |
+| MultiQC| `ghcr.io/bu-cds-bf528/multiqc:latest` | 1.33 |
+| STAR | `ghcr.io/bu-cds-bf528/star:latest` | 2.7.11b |
+| VERSE | `ghcr.io/bu-cds-bf528/verse:latest` | 0.1.5 |
+| Pandas/Python | `ghcr.io/bu-cds-bf528/pandas:latest` | Pandas 3.0.1; Python 3.14.3 |
+| Nextflow | SCC Conda environment: `nextflow_latest` | 26.10.4 |
+| Singularity | work/singularity/ | 4.5.1-1.el8 |
 
 
 # Resource Requirements
 
 | CPUs | RAM | Label | Process |
 |---|---|---|---|
-| 4 | N/A | `process_low` | FASTQC |
-| 1 | N/A | `process_single` | PARSE_GTF |
-| 16 | mem_per_core=4G, 64GB | `process_high` | STAR_INDEX |
-| 16 | mem_per_core=4G, 64GB | `process_high` | STAR_ALIGN |
-| 1 | N/A | `process_single` | MULTIQC |
-| 1 | N/A | `process_single` | VERSE |
-| 1 | N/A | `process_single` | CONCAT_CTS |
-Resource choices were guided by the instructor-provided execution report. STAR indexing and alignment used 16 CPUs and reached peak virtual-memory values of approximately 38.5 GiB and 31.1 GiB, respectively. Both STAR processes request 16 slots with mem_per_core=4G to provide memory headroom. They also request AVX2-capable nodes after an initial STAR indexing task failed with an illegal-instruction error. The retry progressed through genome and annotation loading into suffix-array construction. Actual resource usage and task completion will be reviewed in the subset-run execution report.
+| 4 | Not needed | `process_low` | FASTQC |
+| 1 | Not needed | `process_single` | PARSE_GTF |
+| 16 | mem_per_core=4G; nominal 64 GB share across 16 slots | `process_high` | STAR_INDEX |
+| 16 | mem_per_core=4G; nominal 64 GB share across 16 slots | `process_high` | STAR_ALIGN |
+| 1 | Not needed | `process_single` | MULTIQC |
+| 1 | Not needed | `process_single` | VERSE |
+| 1 | Not needed | `process_single` | CONCAT_CTS |
+Resource choices were guided by the instructor-provided report, report-20261008-65645281.html. In that reference run, STAR indexing and alignment each received 16 CPUs and reached maximum virtual-memory usage of approximately 38.5 GiB and 31.1 GiB, respectively. These are measured usage values, not explicit memory requests recorded in the reference report.
 
-The STAR CPU allocations match the reference run. The STAR memory request provides headroom above its measured indexing and alignment memory usage. Both STAR processes additionally request AVX2-capable nodes following an illegal-instruction failure.
+The current workflow assigns 16 CPUs and mem_per_core=4G to both STAR processes, providing a nominal 64 GB memory share. Both processes also request AVX2-capable nodes. An initial indexing task failed with an illegal-instruction error; the retry with the AVX2 requirement completed indexing and all six alignments successfully.
 
-VERSE currently requests one CPU, whereas the reference run allocated eight. The reference VERSE command did not explicitly increase its counting threads, so its eight-CPU allocation is not treated as evidence that eight CPUs are required. Resource choices will be reviewed against the current workflow’s execution report after completion.
+VERSE requests one CPU in the current workflow, compared with eight allocated in the reference run. The reference command did not explicitly increase counting threads. Actual usage from the current subset-run report remains to be reviewed.
 
 # Success Criteria
 
 The stub-run correctly produces named placeholder outputs for each row in the original CSV.
 
+- The input channels contain six paired-sample records and twelve individual-FASTQ records.
+- All seven processes pass stub execution, producing 28 tasks with correctly named outputs and no filename collisions.
+- Real execution completes successfully on all six subset samples.
+- FastQC produces twelve HTML reports and twelve ZIP files.
+- STAR produces one shared index, six BAM files and six final alignment logs.
+- VERSE produces six gene-count files.
+- The combined matrix contains 63,241 unique gene IDs and six correctly named sample-count columns, with nonnegative integer counts and no missing values. Every matrix entry matches its original VERSE output.
+- The gene mapping contains 63,241 entries, preserves gene-ID versions, and agrees with inspected GTF entries.
+- MultiQC includes all twelve FASTQ inputs and all six STAR samples.
+
 # Out of Scope
 
+The Week 1 processing workflow does not perform count filtering, normalization, differential-expression testing, gene-set enrichment analysis, or comparison with the original publication. These analyses belong to later project stages. Subset-data QC results are used to validate workflow behavior rather than support biological conclusions.
 
 # Validation Table
 
@@ -128,11 +128,11 @@ justification.
 
 | Step | Parameter justification | Confidence | Validation |
 |---|---|---|---|
-| Sequencing quality control |  |  |  |
-| Genome indexing |  |  |  |
-| Alignment |  |  |  |
-| Quantification |  |  |  |
-| Counts concatenation |  |  |  |
-| GTF parsing |  |  |  |
-| QC aggregation & reporting |  |  |  |
+| Sequencing quality control | Run FastQC separately on each mate using allocated threads and default analysis settings |  | All twelve FastQC tasks produced HTML and ZIP outputs. MultiQC includes all twelve inputs |
+| Genome indexing | Use the supplied matching GRCh38 FASTA and GENCODE v45 GTF, STAR defaults, and allocated threads |  | Real indexing completed successfully after requesting an AVX2-capable node. The resulting index was used successfully by all six alignment tasks |
+| Alignment | Align R1 and R2 together; decompress gzipped inputs with zcat; produce unsorted BAMs and sample-specific final logs. Leave other alignment settings at defaults |  | All six alignment tasks completed and produced BAMs and final logs. MultiQC includes all six samples |
+| Quantification | Use the matching GTF and required VERSE -S option for paired-end BAMs not sorted by read name; retain other defaults |  | All six VERSE tasks completed. Each output contains gene IDs and nonnegative integer counts; identical gene-ID sets were confirmed during matrix validation |
+| Counts concatenation | Use Pandas to align counts by gene ID, preserve raw counts, and reject duplicate IDs, inconsistent gene sets or invalid counts |  | Matrix contains 63,241 unique gene IDs and six sample columns. Every entry was compared with its source VERSE file and matched. A separate test with reordered gene rows also passed |
+| GTF parsing | Extract gene_id and gene_name from gene entries in the supplied GTF, preserving version suffixes |  | The full-annotation task completed and produced 63,241 mapping rows. Three test mappings and the beginning of the full output matched inspected annotation entries |
+| QC aggregation & reporting | Aggregate all FastQC ZIP files and STAR final alignment logs using MultiQC defaults | Validated on subset data | Confirmed that the input collection contains 18 files. Inspected the generated report and verified FastQC results for all 12 FASTQs and STAR alignment results for all six samples, with no missing sample identities |
 | Differential Expression | | | |

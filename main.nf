@@ -17,7 +17,7 @@ workflow {
     // FASTQC
     // Read the samplesheet and create one record per sample
     samples_ch = channel
-        .fromPath(params.subset_reads, checkIfExists: true)
+        .fromPath(params.full_reads, checkIfExists: true)
         .splitCsv(header: true)
         .map { row ->
             record(
@@ -120,4 +120,15 @@ workflow {
     counts_matrix_ch.view { matrix ->
         "COUNTS MATRIX OUTPUT: ${matrix}"
     }
+
+    publish:
+    multiqc_report = multiqc_ch
+    gene_mapping = gene_map_ch
+    counts_matrix = counts_matrix_ch
+}
+
+output {
+    multiqc_report {}
+    gene_mapping {}
+    counts_matrix {}
 }
