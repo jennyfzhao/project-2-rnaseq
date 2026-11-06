@@ -12,12 +12,6 @@ editor_options:
     wrap: 72
 ---
 
-> **Note:** Sections marked **Instructions:** are scaffolding to guide
-> you. Delete every instruction block once you've filled in the section,
-> so the final document contains only your analysis and writing. Delete
-> this section as well. If there is anything missing here or mistakes,
-> please use the textbook guidelines as the ultimate source of truth.
-
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 ```
@@ -51,117 +45,48 @@ stopifnot(
 
 ## Experimental Design
 
-> **Instructions (1 paragraph):** Using only the sample metadata you
-> were given, describe the experiment:
->
-> -   How many groups are there, and how many replicates per group?
-> -   What covariates are provided (e.g. sex, batch, sequencing run)?
-> -   What comparison(s) can this design support? What kinds of effects
->     might it be unable to detect?
-> -   What potential confounders would you be concerned about, and can
->     you account for them with the information you have?
->
-> *Delete this instruction block once you've completed this section.*
+The given data set included 6 human cell-line RNA-seq samples, which were divided into 2 groups: 3 control replicates (control_rep1–3) and 3 experimental replicates (exp_rep1–3). Sample identifiers and paired-end FASTQ paths but no covariates relating to sex, batch, or sequencing run were provided in the sample metadata. This design can support a comparison of gene expression between the two conditions of control and experimental, using condition as the explanatory variable. Since there are only three replicates per group, detection of small or highly variable effects is limited, and the design is unable to detect effects or interactions relating to covariates, as none are provided. Potential confounders of this design include differences in genetic background, culture conditions, differentiation efficiency, and processing batch. These can not be accounted for statistically using the available supplied metadata.
 
-The supplied dataset contained six human cell-line RNA-seq samples divided into two groups: three control replicates and three experimental replicates. The sample sheets provided sample identifiers and paired-end FASTQ paths but no covariates describing sex, batch, clone, differentiation run, or sequencing run. This design supports a comparison of gene expression between the two conditions using condition as the explanatory variable. With three replicates per group, power to detect small or highly variable effects is limited, and the design cannot independently estimate unrecorded covariate effects or interactions. Potential confounders include differences in genetic background, culture conditions, differentiation efficiency, and processing batch. These could not be accounted for statistically using the supplied metadata, particularly if they coincided with condition.
 
 ## Methods
 
-> **Instructions (as long as needed):** Concisely describe which steps
-> were taken in the analysis of the data, following our conventions for
-> a methods section (see the methods guidelines presentation).
->
-> -   Specify the software versions used and the parameters for each
->     step. If no parameters were changed, state that default parameters
->     were used.
-> -   Include any details necessary for someone else to replicate your
->     analysis exactly.
-> -   You can exclude details that should not affect the results, such
->     as exact file paths.
-> -   Cover both the Nextflow pipeline you developed and the analyses in
->     this notebook.
->
-> *Delete this instruction block once you've completed this section.*
-
 ### Read processing and quantification
 
-A Nextflow workflow (version 26.10.4) was developed and tested using subsampled reads before processing the full paired-end dataset. Course-provided containers were executed through Singularity on the Boston University Shared Computing Cluster. FastQC 0.12.1 assessed each of the twelve FASTQ files separately using default analysis settings and four allocated threads. No adapter trimming or read filtering was performed.
+A Nextflow workflow (version 26.10.4) was developed and tested using subsampled reads before processing the full paired-end dataset. Project-provided containers were executed through Singularity on the BU SCC. FastQC 0.12.1 assessed each of the 12 FASTQ files separately using default analysis settings. No adapter trimming or read filtering was performed. 
 
-STAR 2.7.11b generated a reference index from the supplied GRCh38 primary-assembly FASTA and GENCODE v45 primary-assembly GTF annotation. Index generation used --runMode genomeGenerate, --sjdbGTFfile, and 16 threads, with remaining parameters at their defaults. Paired-end reads were aligned using the resulting index, 16 threads, --readFilesCommand zcat, and --outSAMtype BAM Unsorted. Other alignment parameters were left at their defaults. FastQC ZIP reports and STAR final alignment logs were aggregated using MultiQC 1.33 with default parameters.
+STAR 2.7.11b generated a reference index from the supplied GRCh38 primary-assembly FASTA and GENCODE v45 primary-assembly GTF annotation. Index generation used --runMode genomeGenerate and --sjdbGTFfile, with remaining parameters at their defaults. Paired-end reads were aligned using the resulting index, --readFilesCommand zcat and --outSAMtype BAM Unsorted, with remaining parameters at their defaults. FastQC ZIP reports and STAR final alignment logs were combined using MultiQC 1.33 with default parameters.
 
-Gene-level counts were generated from each BAM file using VERSE 0.1.5, the matching GENCODE v45 GTF, the required -S option, and remaining default parameters. A custom Python script using Pandas 3.0.1 combined the six VERSE outputs by gene identifier. The script rejected duplicate identifiers, inconsistent gene sets, missing values, and invalid counts. A separate Python script extracted gene identifiers and gene names from GTF gene records, preserving identifier version suffixes. The scripts ran in the course-provided Python 3.14.3 environment. The final count matrix, gene mapping, and MultiQC report were published as workflow outputs.
+Gene-level counts were generated using VERSE 0.1.5 with the matching GENCODE v45 annotation and the -S option to handle paired-end alignments not guaranteed to be grouped by read name, with remaining parameters left at their defaults. A Python script using Pandas 3.0.1 combined the six VERSE outputs by gene identifier. The script rejected duplicate identifiers, inconsistent gene sets, missing values, and invalid counts. A separate Python script extracted gene identifiers and gene names from GTF gene records, preserving identifier version suffixes. The scripts ran in the Python 3.14.3 environment. The final count matrix, gene mapping, and MultiQC report were published as workflow outputs.
 
 ### Count filtering and sample quality control
 
 Downstream analysis was performed in R 4.4.3 using DESeq2 1.46.0. Genes were retained if they had at least ten raw counts in at least three samples. This reduced the matrix from 63,241 to 20,579 genes. Distributions of total raw counts per gene were plotted before and after filtering using a log10(count + 1) scale.
 
-For exploratory sample quality control, filtered counts were transformed using DESeq2’s regularized logarithm transformation with blind = TRUE. Principal component analysis used the 500 most variable transformed genes through plotPCA. Euclidean distances between samples were calculated across all retained transformed genes and displayed with hierarchical clustering using pheatmap 1.0.12. All six samples were retained for differential expression analysis.
+For sample quality control, filtered counts were transformed using DESeq2’s regularized logarithm transformation with blind = TRUE. Principal component analysis used the 500 most variable transformed genes through plotPCA. Euclidean distances between samples were calculated across all retained transformed genes and displayed with hierarchical clustering using pheatmap 1.0.12. All 6 samples were retained for differential expression analysis.
 
 ### Differential expression analysis
 
-DESeq2 modeled raw gene counts using the design ~ condition, with control as the reference level. The standard DESeq workflow estimated size factors and dispersions and performed Wald tests. Results were extracted using the experimental-versus-control contrast and alpha = 0.05, retaining default independent filtering and outlier handling. Genes with nonmissing Benjamini–Hochberg-adjusted p-values below 0.05 were considered significant; no additional fold-change cutoff was imposed. Positive log2 fold changes indicated higher expression in experimental samples. Unshrunken log2 fold changes were used for reporting and pathway ranking. The ten most significant genes were selected by adjusted p-value, with raw p-value used to resolve ties.
+DESeq2 modeled raw gene counts using the design ~ condition, with control as the reference level. The standard DESeq workflow estimated size factors and dispersions and performed Wald tests. Results were extracted using the experimental-versus-control contrast and alpha = 0.05, retaining default independent filtering and outlier handling. Genes with nonmissing Benjamini-Hochberg-adjusted p-values below 0.05 were considered significant. No additional fold-change cutoff was imposed. Positive log2 fold changes indicated higher expression in experimental samples. Unshrunken log2 fold changes were used for reporting and pathway ranking. The ten most significant genes were selected by adjusted p-value, with raw p-value used to resolve ties.
 
 ### Functional enrichment analysis
 
-DAVID overrepresentation analysis was performed separately for 570 upregulated and 674 downregulated unique gene symbols. A custom background of 20,162 unique symbols with nonmissing DESeq2 adjusted p-values represented genes eligible for selection into the significant lists. Human official gene symbols were submitted, and GO Biological Process Direct, KEGG, and Reactome annotations were examined. The chart used an EASE threshold of 0.1 and a minimum count of two; enrichment significance was assessed using the reported Benjamini-adjusted p-values below 0.05.
+DAVID overrepresentation analysis was performed separately for 570 upregulated and 674 downregulated unique gene symbols. A custom background of 20,162 unique symbols with nonmissing DESeq2 adjusted p-values represented genes eligible for selection into the significant lists. Human official gene symbols were submitted, and GO Biological Process Direct, KEGG, and Reactome annotations were examined. The chart used an EASE threshold of 0.1 and a minimum count of 2. Enrichment significance was assessed using the reported Benjamini-adjusted p-values below 0.05.
 
-Ranked gene-set enrichment analysis used fgsea 1.32.4 and the human MSigDB v2026.2 C2 canonical-pathways gene-symbol collection. All retained genes with finite log2 fold changes and available symbols were eligible, regardless of differential-expression significance. For repeated symbols, the gene with the highest mean normalized count was retained, with gene identifier used to resolve ties. The resulting 20,556 unique symbols were ranked by experimental-versus-control log2 fold change. The fgsea function was run with default parameters and random seed 528. Pathways with adjusted p-values below 0.05 were considered significant. Positive and negative normalized enrichment scores indicated enrichment toward higher and lower experimental expression, respectively. The fifteen most significant pathways were plotted by adjusted p-value.
+Ranked gene-set enrichment analysis used fgsea 1.32.4 and the human MSigDB v2026.2 C2 canonical-pathways gene-symbol collection. All retained genes with finite log2 fold changes and available symbols were eligible, regardless of differential-expression significance. For repeated symbols, the gene with the highest mean normalized count was retained, with gene identifier used to resolve ties. The resulting 20,556 unique symbols were ranked by experimental-versus-control log2 fold change. The fgsea function was run with default parameters and random seed 528. Pathways with adjusted p-values below 0.05 were considered significant. Positive and negative normalized enrichment scores indicated enrichment toward higher and lower experimental expression, respectively. The 15 most significant pathways were plotted by adjusted p-value.
+
 
 ## Read Quality Control
 
-> **Instructions (1-2 paragraphs):** Use the MultiQC report or the
-> individual FastQC and STAR logs to evaluate the quality of the reads.
-> At minimum, address each of the following (even if there's no issue,
-> state that there is no issue):
->
-> -   The range of the number of reads in all the samples
-> -   Any potential issues with the reads as flagged by FastQC
-> -   Any overrepresented sequences, or adapter contamination in the
->     reads
-> -   The alignment rate of the reads to the reference genome
-> -   Multimapping rate
-> -   Whether you believe the experiment was of high quality and
->     suitable for downstream analysis. If not, what you would do to
->     improve the quality of the reads?
->
-> *Delete this instruction block once you've completed this section.*
+The 6 samples ranged from 84.46 to 118.94 million paired-end read pairs per sample, with each read measuring 100 bases. All 12 FASTQ files passed FastQC checks for per-base sequence quality, per-sequence quality scores, per-sequence GC content, N content, sequence-length distribution, and adapter content. However, MultiQC identified 6 overrepresented sequences resembling Illumina adapters. Each of the 6 overrepresented sequences appeared in 1 FASTQ report and represented 0.0101–0.0172% of all reads combined across the report, indicating residual adapter sequences despite the passing adapter-content checks. Moreover, 12 FASTQs failed the sequence-duplication check. This might mean that there are highly abundant transcripts or technical amplification, so this flag alone cannot establish that PCR duplication was the reason.
 
-The six samples contained 84.46–118.94 million paired-end read pairs per
-sample, with each mate measuring 100 bases. All twelve FASTQ files
-passed FastQC checks for per-base sequence quality, per-sequence quality
-scores, per-sequence GC content, N content, sequence-length
-distribution, and adapter content. Nevertheless, MultiQC identified six
-overrepresented sequences resembling Illumina adapters. Each appeared in
-one FASTQ report and represented 0.0101–0.0172% of all reads aggregated
-across the report, indicating residual adapter sequences despite the
-passing adapter-content checks. All twelve FASTQs failed the
-sequence-duplication check. Elevated duplication can reflect highly
-abundant transcripts as well as technical amplification, so this flag
-alone cannot establish the extent of PCR duplication.
+STAR achieved total alignment rates of 95.83-97.84%, with 91.90-93.99% of input read pairs mapping uniquely and about 3.74-4.88% mapping to multiple loci. Due to the passing sequence-quality checks and consistently high alignment rates, I proceeded with downstream analysis, while retaining the duplication and residual-adapter findings as limitations. Sample-level PCA and distance plots will provide additional evidence about suitability for differential expression analysis. If further inspection identifies substantial adapter contamination in individual samples, adapter trimming followed by reassessment of alignment and gene counts would be appropriate.
 
-STAR achieved total alignment rates of 95.83–97.84%, with 91.90–93.99%
-of input read pairs mapping uniquely and approximately 3.74–4.88%
-mapping to multiple loci. Together, the passing sequence-quality checks
-and consistently high alignment rates support proceeding with downstream
-analysis while retaining the duplication and residual-adapter findings
-as limitations. No samples were excluded based on these read-level
-metrics. Sample-level PCA and distance plots will provide additional
-evidence about suitability for differential expression analysis. If
-further inspection identifies substantial adapter contamination in
-individual samples, adapter trimming followed by reassessment of
-alignment and gene counts would be appropriate.
 
 ## Filtering the Counts Matrix
 
-> **Instructions (1-2 paragraphs):** Describe the filtering process you
-> used on the counts matrix.
->
-> -   Include two plots showing the distribution of counts before and
->     after filtering
-> -   State the number of genes present before and after filtering
-> -   Justify in a paragraph why you chose to filter in this way
->
-> *Delete this instruction block once you've completed this section.*
+The raw count matrix contained 63241 genes across the 6 samples. Genes were retained if they had at least 10 raw counts in at least 3 of the samples. This filter kept 20579 genes (32.5%) and removed 42662 genes (67.5%). Before filtering, the count-distribution histogram showed a large concentration of genes with zero or very few counts across the experiment. After filtering, this concentration was removed while genes with moderate and high counts remained. Both histograms display total counts per gene across the 6 samples on a log10(total counts + 1) scale, using the same bin boundaries and horizontal-axis range. The +1 allows zero-count genes to appear on the logarithmic scale. The vertical axes use different scales because a lot fewer genes remain after filtering.
+
+I chose to filter this way because genes with very few reads provide limited information for estimating expression differences, and small absolute changes in their counts can produce large but uncertain fold changes. Requiring at least 10 counts provides a good minimum level of read support, while requiring this support in 3 samples reduces the influence of expression observed in only 1 or 2 samples. 3 corresponds to the number of replicates in either condition: a gene with counts of 10, 10, and 10 in the experimental samples and 0 in all controls would still be kept. Requiring expression in all 6 samples could instead remove genes with strong condition-specific expression. The rule does not require the 3 qualifying samples to belong to the same group and does not use fold changes or significance to select genes. The threshold reduces the number of minimally informative genes and computational work while preserving condition-specific candidates. A limitation would be that some low-abundance expressed genes of importance may be excluded. The counts that were kept remained unnormalized integers for DESeq2. Library-size normalization and DESeq2’s separate independent-filtering procedure occur downstream.
 
 ```{r filter_counts}
 # Filter the counts matrix
@@ -175,30 +100,17 @@ filter_summary <- data.frame(
 
 knitr::kable(filter_summary)
 
-# Shared histogram breaks make the plots directly comparable
 count_breaks <- pretty(range(log10(rowSums(counts) + 1)), n = 50)
 ```
 
-The raw count matrix contained `r format(nrow(counts), big.mark = ",")`
-genes across six samples. Genes were retained if they had at least 10
-raw counts in at least three samples. This filter retained
-`r format(nrow(filtered_counts), big.mark = ",")` genes and removed
-`r format(sum(!keep), big.mark = ",")` genes. Requiring expression in
-three samples matches the size of either experimental group and allows
-genes expressed predominantly in one condition to remain eligible for
-analysis. The filter removes genes with consistently low counts, which
-provide limited information for estimating differences between
-conditions. The histograms show the distribution of total counts per
-gene before and after filtering on a log10(count + 1) scale. Raw integer
-counts were preserved for subsequent DESeq2 analysis.
 
 ```{r counts_distribution_before}
 # Plot the distribution of counts before filtering
 hist(
   log10(rowSums(counts) + 1),
   breaks = count_breaks,
-  col = "grey70",
-  border = "white",
+  col = "grey",
+  border = "black",
   main = "Gene counts before filtering",
   xlab = "log10(total raw counts across six samples + 1)",
   ylab = "Number of genes"
@@ -210,45 +122,14 @@ hist(
 hist(
   log10(rowSums(filtered_counts) + 1),
   breaks = count_breaks,
-  col = "steelblue",
-  border = "white",
+  col = "lightskyblue",
+  border = "black",
   main = "Gene counts after filtering",
   xlab = "log10(total raw counts across six samples + 1)",
   ylab = "Number of genes"
 )
 ```
 
-## Differential Expression Analysis
-
-> **Instructions (3-4 paragraphs):**
->
-> -   Create a table of the top 10 differentially expressed genes and
->     the statistics provided by DESeq2, ranked by adjusted p-value
-> -   Choose a padj threshold and report the number of significant genes
->     at this threshold, separated into up- and downregulated
-> -   Use the thresholded results to perform a DAVID or Enrichr analysis
->     on the significant genes at your chosen padj threshold
->     -   State the background gene set you used and justify it
->     -   State whether you submitted up- and downregulated genes
->         together or separately, and why
-> -   Perform a GSEA analysis using
->     [fgsea](https://bioconductor.org/packages/release/bioc/html/fgsea.html)
->     on your RNAseq results using the C2 canonical pathways MSigDB
->     dataset and log2 fold change as the ranking metric
-> -   Choose a padj threshold for the fgsea analysis and create a plot
->     of your choice that displays the top most significantly enriched
->     pathways
-> -   Comment briefly on the results of the DAVID or Enrichr analysis
->     and the table you created, and what it indicates about the
->     biological processes that might differ between groups
-> -   Comment briefly on the results of the fgsea analysis by stating
->     what you believe are the main significant pathways of interest and
->     why
-> -   Compare the results from your DAVID/Enrichr analysis and your
->     fgsea analysis and comment on any similarities or differences you
->     observe
->
-> *Delete this instruction block once you've completed this section.*
 
 ```{r deseq2}
 # Run DESeq2
@@ -283,6 +164,61 @@ res <- results(
 summary(res)
 resultsNames(dds)
 ```
+
+## Sample Quality Control
+
+Filtered counts were transformed using DESeq2’s regularized logarithm transformation with blind dispersion estimation for exploratory sample quality control. PCA, which was calculated using the 500 most variable genes by default, showed that PC1 explained 86% of the variance and PC2 explained 10%. All three controls clustered on the negative side of PC1, while experimental replicates 1 and 2 clustered closely together on the positive side. Experimental replicate 3 was close to 0 on the PC1 axis, separated from the other samples along PC2. The sample-distance heatmap, calculated across all retained genes after transformation, similarly showed close similarity between experimental replicates 1 and 2, while experimental replicate 3 was in an intermediate position relating to the experimental and control replicates.
+
+Experimental replicate 3 showed atypical expression relative to the other experimental replicates. Its total assigned count of 89.17 million and DESeq2 size factor of 0.995 were comparable to the other experimental samples. Only condition labels were available, so contributions from batch, or other covariates could not be used to explain the variation. Based on these plots, I would proceed with all 6 samples, while treating experimental replicate 3 as a potential outlier requiring further investigation. The atypical replicate limits confidence in the consistency of the experimental response and definitely warrants investigation of sample origin and additional metadata.
+
+```{r normalize}
+# Normalize the filtered counts (rlog or VST)
+# Transform counts for visualization; DESeq2 testing uses raw counts
+rld <- rlog(dds, blind = TRUE)
+```
+
+```{r pca}
+# PCA biplot of PC1 vs. PC2 with sample information overlaid
+pca_data <- plotPCA(
+  rld,
+  intgroup = "condition",
+  returnData = TRUE
+)
+percent_var <- round(100 * attr(pca_data, "percentVar"))
+
+ggplot(pca_data, aes(PC1, PC2, color = condition)) +
+  geom_point(size = 3) +
+  geom_text(
+    aes(label = name),
+    vjust = -0.8,
+    show.legend = FALSE
+  ) +
+  labs(
+    x = paste0("PC1: ", percent_var[1], "% variance"),
+    y = paste0("PC2: ", percent_var[2], "% variance"),
+    color = "Condition"
+  ) +
+  theme_bw()
+```
+
+```{r sample_distances}
+# Heatmap or graphic of sample-to-sample distances
+sample_dist <- dist(t(assay(rld)))
+distance_matrix <- as.matrix(sample_dist)
+
+pheatmap::pheatmap(
+  distance_matrix,
+  clustering_distance_rows = sample_dist,
+  clustering_distance_cols = sample_dist,
+  annotation_col = sample_info,
+  main = "Sample distances: rlog-transformed counts"
+)
+```
+
+## Differential Expression Analysis
+
+### Gene-level results
+At an adjusted p-value threshold of 0.05, DESeq2 identified 1,244 differentially expressed genes: 570 were upregulated and 674 were downregulated in experimental samples relative to controls. DESeq2 independently filtered 399 of the 20,579 retained genes from adjusted-p-value testing, and no genes were flagged as count outliers. The top-ten table ranks genes by adjusted p-value. RPS4Y1 showed the largest decrease among these genes (log2 fold change = -8.77), while PNPO was also strongly downregulated (-4.16). PCDHGA10 and SLC2A14 were strongly upregulated, with log2 fold changes of 4.48 and 4.69, respectively. These findings demonstrate substantial expression differences in selected genes, but the highest statistical significance does not necessarily indicate the greatest biological importance. Several top-ranked entries retained Ensembl-style names, limiting their immediate functional interpretation.
 
 ```{r top10_table}
 # Table of the top 10 DE genes ranked by padj
@@ -385,118 +321,11 @@ data.frame(
 )
 ```
 
-## Sample Quality Control
+### DAVID / Enrichr results
 
-> **Instructions (2 paragraphs):** Evaluate your samples before
-> performing differential expression. These plots tell you whether your
-> downstream results can be trusted.
->
-> -   Following the DESeq2 vignette, normalize the filtered counts using
->     the rlog transformation or the variance-stabilizing transformation
-> -   Perform PCA on the normalized counts matrix and overlay the sample
->     information in a biplot of PC1 vs. PC2
-> -   Create a heatmap or graphic of the sample-to-sample distances for
->     the experiment
-> -   Do the samples cluster by experimental group? Are any samples
->     outliers? Do any covariates appear to explain the variation better
->     than the experimental groups?
-> -   Based only on these plots, would you proceed to differential
->     expression with all samples as they are? If not, what would you
->     change, and why?
->
-> *Delete this instruction block once you've completed this section.*
+DAVID analysis used genes with DESeq2-adjusted p-values below 0.05. The 570 upregulated and 674 downregulated unique gene symbols were submitted separately so that enrichment among genes with higher experimental expression could be distinguished from enrichment among genes with lower expression. Combining the lists could obscure this distinction because genes associated with the same biological process might change in opposite directions. The custom background contained 20,162 unique gene symbols with nonmissing DESeq2 adjusted p-values, representing genes eligible to enter either significant-gene list. This was more appropriate than a whole-genome background because genes excluded by count filtering or independent filtering could not have been selected as significant in this analysis. Using the eligible genes as the background therefore compared the significant lists against the actual set from which they were selected. GO Biological Process Direct, KEGG, and Reactome annotations were examined, with Benjamini-adjusted p-values below 0.05 considered significant. Upregulated genes were enriched for extracellular matrix organization, IGF transport regulation, cell adhesion, and integrin-related functions. Extracellular matrix organization included 42 upregulated genes and had an adjusted p-value of 8.35e-11. Downregulated genes were enriched for neuronal-system annotations, nervous system development, GPCR signaling, and GABAergic synapse. Regulation of beta-cell development was also enriched, involving 11 genes with an adjusted p-value of 1.17e-3 Together, these findings suggest differences in extracellular interactions and developmental signaling, but enrichment does not directly measure pathway activity.
 
-Filtered counts were transformed using DESeq2’s regularized logarithm
-transformation with blind dispersion estimation for exploratory sample
-quality control. PCA, calculated using the 500 most variable genes by
-default, showed that PC1 explained 86% of the variance and PC2 explained
-10%. All three controls clustered on the negative side of PC1, whereas
-experimental replicates 1 and 2 clustered closely together on the
-positive side. Experimental replicate 3 occupied an intermediate
-position on PC1 and separated from the other samples along PC2. The
-sample-distance heatmap, calculated across all retained genes after
-transformation, similarly showed close similarity between experimental
-replicates 1 and 2, while experimental replicate 3 joined the
-control-containing branch.
-
-Experimental replicate 3 therefore showed atypical expression relative
-to the other experimental replicates. Its total assigned count of 89.17
-million and DESeq2 size factor of 0.995 were comparable to the other
-experimental samples, providing no obvious library-depth explanation for
-this pattern. Only condition labels were available, so contributions
-from batch, clone, differentiation efficiency, or other covariates could
-not be assessed. All six samples were retained in the primary
-differential expression analysis because no independent technical
-evidence justified excluding a sample. The atypical replicate limits
-confidence in the consistency of the experimental response and warrants
-investigation of sample provenance and additional metadata.
-
-```{r normalize}
-# Normalize the filtered counts (rlog or VST)
-# Transform counts for visualization; DESeq2 testing uses raw counts
-rld <- rlog(dds, blind = TRUE)
-```
-
-```{r pca}
-# PCA biplot of PC1 vs. PC2 with sample information overlaid
-pca_data <- plotPCA(
-  rld,
-  intgroup = "condition",
-  returnData = TRUE
-)
-percent_var <- round(100 * attr(pca_data, "percentVar"))
-
-ggplot(pca_data, aes(PC1, PC2, color = condition)) +
-  geom_point(size = 3) +
-  geom_text(
-    aes(label = name),
-    vjust = -0.8,
-    show.legend = FALSE
-  ) +
-  labs(
-    x = paste0("PC1: ", percent_var[1], "% variance"),
-    y = paste0("PC2: ", percent_var[2], "% variance"),
-    color = "Condition"
-  ) +
-  theme_bw()
-```
-
-```{r sample_distances}
-# Heatmap or graphic of sample-to-sample distances
-sample_dist <- dist(t(assay(rld)))
-distance_matrix <- as.matrix(sample_dist)
-
-pheatmap::pheatmap(
-  distance_matrix,
-  clustering_distance_rows = sample_dist,
-  clustering_distance_cols = sample_dist,
-  annotation_col = sample_info,
-  main = "Sample distances: rlog-transformed counts"
-)
-```
-
-## DAVID / Enrichr results
-
-DAVID enrichment analysis was performed separately for 570 upregulated
-and 674 downregulated gene symbols, using 20,162 unique symbols eligible
-for differential-expression significance testing as the custom
-background. GO Biological Process Direct, KEGG, and Reactome annotations
-were examined, with Benjamini-adjusted p-values below 0.05 considered
-significant. Separate analyses preserved the direction of expression
-changes.
-
-Upregulated genes were enriched for extracellular matrix organization,
-IGF transport regulation, cell adhesion, and integrin-related functions.
-Extracellular matrix organization included 42 upregulated genes and had
-an adjusted p-value of 8.35 × 10⁻¹¹. Downregulated genes were enriched
-for neuronal-system annotations, nervous system development, GPCR
-signaling, and GABAergic synapse. Regulation of beta-cell development
-was also enriched, involving 11 genes with an adjusted p-value of 1.17 ×
-10⁻³. Together, these findings suggest differences in extracellular
-interactions and developmental signaling between conditions. These
-overlapping annotation terms describe associations among differentially
-expressed genes rather than direct measurements of pathway activity.
-
+### fgsea results
 ```{r fgsea}
 # Run fgsea using C2 canonical pathways and log2 fold change as the ranking metric
 library(fgsea)
@@ -600,9 +429,9 @@ ggplot(
   aes(x = NES, y = label, fill = NES > 0)
 ) +
   geom_col() +
-  geom_vline(xintercept = 0, color = "grey40") +
+  geom_vline(xintercept = 0, color = "grey") +
   scale_fill_manual(
-    values = c("FALSE" = "steelblue", "TRUE" = "coral"),
+    values = c("FALSE" = "lightskyblue", "TRUE" = "plum"),
     labels = c("Lower in experimental", "Higher in experimental"),
     name = NULL
   ) +
@@ -615,78 +444,22 @@ ggplot(
   theme_bw() +
   theme(legend.position = "bottom")
 ```
+GSEA used 20,556 unique gene symbols ranked by experimental-versus-control log2 fold change, without filtering by differential-expression significance. Human C2 canonical pathways from MSigDB v2026.2 were analyzed using fgsea. Of 4,275 returned pathways, 32 had adjusted p-values below 0.05: 16 had positive normalized enrichment scores (NES) and 16 had negative scores. The strongest result was Reactome Neuronal System, enriched toward lower expression in experimental samples (NES = −1.96, adjusted p = 6.63e-7). Other negatively enriched pathways included chemical synaptic transmission, neuronal differentiation, potassium channels, and regulation of beta-cell development; the latter had NES = −2.04 and adjusted p = 0.0104. Positively enriched pathways included the p53 downstream pathway (NES = 2.09, adjusted p = 0.00226), collagen fibril assembly (NES = 2.09, adjusted p = 0.0104), integrin signaling, and extracellular matrix organization. These results suggest coordinated expression differences involving developmental signaling, extracellular interactions, and stress-associated genes. The developmental and signaling pathways are of particular interest because their negative enrichment suggests coordinated reductions in genes associated with cell differentiation and communication, rather than isolated changes in individual genes. Positive enrichment of collagen assembly, integrin signaling, and extracellular matrix organization suggests accompanying differences in how cells interact with their surroundings. The p53 downstream pathway raises an additional hypothesis of a stress-associated response. However, pathway enrichment does not directly establish changes in pathway activity.
 
-## fgsea results
+### Comparing DAVID/Enrichr and fgsea
 
-GSEA used 20,556 unique gene symbols ranked by
-experimental-versus-control log2 fold change, without filtering by
-differential-expression significance. Human C2 canonical pathways from
-MSigDB v2026.2 were analyzed using fgsea. Of 4,275 returned pathways, 32
-had adjusted p-values below 0.05: 16 had positive normalized enrichment
-scores (NES) and 16 had negative scores.
+DAVID and GSEA showed similar patterns: extracellular matrix and integrin-related genes were associated with higher experimental expression, while neuronal-system, GPCR signaling, and beta-cell-development genes were associated with lower expression. Extracellular matrix organization was prominent in the upregulated DAVID results, whereas Neuronal System was the most significant GSEA pathway. DAVID analyzes genes selected at adjusted p < 0.05, while GSEA uses the full log2-fold-change ranking, which can produce different results. Their agreement supports these expression patterns, but both analyses use the same samples and overlapping annotations. The unusual profile of experimental replicate 3 remains a limitation.
 
-The strongest result was Reactome Neuronal System, enriched toward lower
-expression in experimental samples (NES = −1.96, adjusted p = 6.63 ×
-10⁻⁷). Other negatively enriched pathways included chemical synaptic
-transmission, neuronal differentiation, potassium channels, and
-regulation of beta-cell development; the latter had NES = −2.04 and
-adjusted p = 0.0104. Positively enriched pathways included the p53
-downstream pathway (NES = 2.09, adjusted p = 0.00226), collagen fibril
-assembly (NES = 2.09, adjusted p = 0.0104), integrin signaling, and
-extracellular matrix organization. These results suggest coordinated
-expression differences involving developmental signaling, extracellular
-interactions, and stress-associated genes. Pathway enrichment does not
-directly establish changes in pathway activity.
-
-## Comparing DAVID/Enrichr and fgsea
-
-DAVID and GSEA supported similar broad patterns. Extracellular matrix
-organization and integrin-related functions were enriched among
-upregulated genes in DAVID and showed positive NES in GSEA.
-Neuronal-system annotations, GPCR signaling, and regulation of beta-cell
-development were enriched among downregulated genes in DAVID and showed
-negative NES in GSEA. Agreement between these approaches strengthens the
-evidence for these expression patterns, although both analyses use the
-same underlying dataset and overlapping pathway annotations.
-
-The methods address different questions. DAVID tested overrepresentation
-within separate lists of genes meeting adjusted p \< 0.05, whereas GSEA
-assessed the positions of pathway genes throughout the ranked expression
-results. Differences in findings and significance can therefore arise
-from the differential-expression cutoff, gene-set membership, identifier
-mapping, and statistical method. The atypical expression profile of
-experimental replicate 3 remains a limitation for both analyses.
 
 ## Interpretations
 
-> **Instructions (2-3 paragraphs):** Using the number and direction of
-> your DE genes, along with your pathway and enrichment results:
->
-> -   Speculate broadly on the major changes caused by the experimental
->     condition
-> -   Which results most strongly support your speculation?
->
-> *Delete this instruction block once you've completed this section.*
+At an adjusted p-value threshold of 0.05, the experimental condition was associated with 1,244 differentially expressed genes, which included 570 upregulated and 674 downregulated genes. The enrichment results suggest changes in developmental programs, cell signaling, and interactions with the extracellular environment. Rather than indicating a uniform increase or decrease in transcription, the results support a shift in the expression of specific functional groups.
 
-At an adjusted p-value threshold of 0.05, the experimental condition was associated with 1,244 differentially expressed genes, including 570 upregulated and 674 downregulated genes. The enrichment results suggest changes in developmental programs, cell signaling, and interactions with the extracellular environment. Rather than indicating a uniform increase or decrease in transcription, the results support a shift in the expression of particular functional groups.
+The strongest support for this interpretation comes from agreement between DAVID and GSEA. Extracellular matrix organization and integrin-related functions were enriched among upregulated genes and had positive enrichment scores in GSEA. Additionally, neuronal-system annotations, GPCR signaling, and regulation of beta-cell development were associated with lower expression in experimental samples. The neuronal-system pathway was the strongest GSEA result (NES = −1.96, adjusted p = 6.63e-7). These annotations suggest changes in developmental and signaling functions, but do not establish the presence or loss of a particular cell type. Positive enrichment of the p53 downstream pathway also suggests a possible stress-associated component, although pathway activity was not measured directly.
 
-The strongest support for this interpretation comes from agreement between DAVID and GSEA. Extracellular matrix organization and integrin-related functions were enriched among upregulated genes and had positive enrichment scores in GSEA. Conversely, neuronal-system annotations, GPCR signaling, and regulation of beta-cell development were associated with lower expression in experimental samples. The neuronal-system pathway was the strongest GSEA result (NES = −1.96, adjusted p = 6.63 × 10⁻⁷). These annotations suggest changes in developmental and signaling functions, but do not establish the presence or loss of a particular cell type. Positive enrichment of the p53 downstream pathway also suggests a possible stress-associated component, although pathway activity was not measured directly.
-
-An alternative explanation is that the groups differed in cell-state composition or differentiation efficiency, rather than showing only expression changes within equivalent cells. Experimental replicate 3 differed substantially from the other experimental replicates in both PCA and sample-distance analysis, despite comparable assigned-count depth and a size factor near 1. All samples were retained because there was no independent evidence of technical failure. However, this variability limits confidence in a consistent experimental response. Additional sample metadata and validation in independent cultures are needed before attributing the observed patterns specifically to the experimental manipulation.
+An alternative explanation is that the groups differed in cell-state composition or differentiation efficiency, rather than showing only expression changes within equivalent cells. Experimental replicate 3 differed substantially from the other experimental replicates in both PCA and sample-distance analysis, despite comparable assigned-count depth and a size factor near 1. All samples were retained because there was no evidence of technical failure. However, this variability limits confidence in a consistent experimental response. Knowing the sample metadata would be helpful to understand this discrepancy.
 
 ## Your Conclusions and Follow-up
-
-> **Instructions:**
->
-> -   Propose two to three additional experiments you might do to
->     validate your findings. You do not have to do them; just propose
->     them and anticipate what they would show you if your findings
->     held, and what result would convince you that your findings were
->     wrong.
-> -   Propose at least two follow-up experiments that would extend or
->     expand on your findings.
->
-> *Delete this instruction block once you've completed this section.*
 
 Overall, the experimental condition was associated with reduced expression of genes involved in developmental and signaling functions and increased expression of genes associated with extracellular matrix organization and cell interactions. These patterns were supported by both threshold-based enrichment and ranked GSEA. They provide hypotheses about the biological response, but do not establish a mechanism or distinguish changes within cells from differences in cell composition.
 
@@ -707,111 +480,263 @@ Overall, the experimental condition was associated with reduced expression of ge
 
 3. Test whether extracellular interactions contribute to the developmental phenotype. First validate the relevant matrix or integrin changes, then perturb a supported extracellular-matrix component or integrin interaction under controlled conditions. Measure developmental markers, viability, and representative expression changes. Reversal of the developmental phenotype would support a functional contribution from extracellular signaling; no reversal would suggest that the matrix-associated changes are consequences or parallel responses rather than a primary driver.
 
-# Phase 2: Informed analysis
 
-> **Note:** Do not revise your Phase 1 interpretation. Phase 2 is meant
-> as a way to compare your results with the published work.
+# Phase 2: Informed analysis
 
 ## Introduction
 
-> **Instructions (1 paragraph):**
->
-> -   What is the biological background of the study?
-> -   Why was the study performed?
-> -   Why did the authors use the bioinformatic techniques they did?
->
-> *Delete this instruction block once you've completed this section.*
+TYK2 encodes a kinase involved in cytokine signaling and is associated with susceptibility to type 1 diabetes. Chandra et al. (2022) investigated how TYK2 affects pancreatic endocrine development and responses to interferon-alpha. The authors compared wild-type and TYK2 knockout human induced pluripotent stem cells as they differentiated toward pancreatic endocrine cells. At stage 5, when endocrine precursors form, they observed differences between the two groups. Bulk RNA sequencing allowed them to measure gene-expression changes associated with TYK2 loss, while differential expression and pathway enrichment analyses identified affected genes and biological processes. These approaches helped the authors investigate why TYK2 loss impaired endocrine precursor formation.
+
+## Phase 2 Methods
+For Phase 2, DESeq2 results were extracted with alpha = 0.01, and genes with BH-adjusted p-values below 0.01 were counted separately by fold-change direction. Selected DAVID Reactome pathways were plotted using 100 × Count / Pop Hits, representing the percentage of background pathway genes present in each directional significant-gene list. Bar colors represented DAVID’s Benjamini-adjusted p-values. These DAVID lists retained the Phase 1 gene-selection threshold of adjusted p < 0.05.
 
 ## Replicate Figures 3C and 3F
 
-> **Instructions (3-4 paragraphs):**
->
-> -   Create a volcano plot similar to the one seen in figure 3C
-> -   Use your DAVID/Enrichr or fgsea results and create a plot
->     resembling figure 3F but with your findings. You do not need to
->     use the same pathways as they did.
-> -   Read their discussion of their results and address the numbered
->     questions below.
->
-> *Delete this instruction block once you've completed this section.*
-
-```{r volcano_plot}
+```{r, volcano plot}
 # Volcano plot similar to figure 3C
+# Create Phase 2 results using the existing Phase 1 DESeq2 model
+phase2_table <- as.data.frame(results(
+  dds,
+  contrast = c("condition", "experimental", "control"),
+  alpha = 0.01
+))
 
+phase2_table$gene_id <- rownames(phase2_table)
+phase2_table$gene_name <- gene_map$gene_name[
+  match(phase2_table$gene_id, gene_map$gene_id)
+]
+
+# Prepare plotting values
+volcano_data <- phase2_table |>
+  filter(is.finite(log2FoldChange), !is.na(padj)) |>
+  mutate(
+    Direction = case_when(
+      padj < 0.01 & log2FoldChange > 0 ~ "Upregulated",
+      padj < 0.01 & log2FoldChange < 0 ~ "Downregulated",
+      TRUE ~ "Not significant"
+    ),
+    neg_log10_padj = -log10(pmax(padj, .Machine$double.xmin))
+  )
+
+# Set label positions
+label_data <- volcano_data |>
+  inner_join(
+    tibble(
+      gene_name = c("NEUROG3", "NKX2-2", "TYK2", "KRAS"),
+      label_x = c(-3, -3, -0.3, 1.5),
+      label_y = c(55, 30, 12, 40)
+    ),
+    by = "gene_name"
+  )
+
+ggplot(volcano_data, aes(log2FoldChange, neg_log10_padj)) +
+  geom_point(aes(color = Direction), alpha = 0.6, size = 1.2) +
+  geom_hline(yintercept = 2, linetype = "dashed", color = "grey40") +
+  geom_vline(xintercept = 0, color = "grey70") +
+  geom_segment(
+    data = label_data,
+    aes(xend = label_x, yend = label_y),
+    color = "grey40",
+    linewidth = 0.3
+  ) +
+  geom_label(
+    data = label_data,
+    aes(x = label_x, y = label_y, label = gene_name),
+    size = 3,
+    linewidth = 0
+  ) +
+  scale_color_manual(values = c(
+    "Upregulated" = "coral",
+    "Downregulated" = "cyan",
+    "Not significant" = "grey20"
+  )) +
+  labs(
+    title = "Stage 5 differential expression",
+    subtitle = "Experimental versus control; BH-adjusted p < 0.01",
+    x = expression("Expression difference (" * log[2] * "FC)"),
+    y = expression("Significance (" * -log[10]("adjusted p-value") * ")"),
+    color = NULL
+  ) +
+  theme_bw() +
+  theme(legend.position = "bottom")
 ```
 
-```{r figure_3f}
-# Enrichment plot resembling figure 3F using your DAVID/Enrichr or fgsea results
+```{r figure_3f, fig.width=10, fig.height=6}
+# Read the separate DAVID results
+david_up <- read.csv(
+  "analysis_results/david_upregulated.csv",
+  check.names = FALSE
+)
 
+david_down <- read.csv(
+  "analysis_results/david_downregulated.csv",
+  check.names = FALSE
+)
+
+# Select pathways corresponding to those highlighted in the paper
+up_terms <- c(
+  "Extracellular matrix organization",
+  "Integrin cell surface interactions",
+  "ECM proteoglycans",
+  "Signaling by Receptor Tyrosine Kinases"
+)
+
+down_terms <- c(
+  "Regulation of beta-cell development",
+  "Neuronal System",
+  "Regulation of gene expression in beta cells"
+)
+
+figure3f_data <- bind_rows(
+  david_up |>
+    filter(Category == "REACTOME_PATHWAY", Term %in% up_terms) |>
+    mutate(Direction = "Upregulated"),
+  david_down |>
+    filter(Category == "REACTOME_PATHWAY", Term %in% down_terms) |>
+    mutate(Direction = "Downregulated")
+) |>
+  mutate(
+    Percentage = 100 * Count / `Pop Hits`,
+    Direction = factor(
+      Direction,
+      levels = c("Upregulated", "Downregulated")
+    ),
+    label = ifelse(
+      Benjamini < 0.05,
+      Term,
+      paste0(Term, " (not significant)")
+    ),
+    label = stringr::str_wrap(label, width = 40),
+    label = factor(label, levels = rev(unique(label)))
+  )
+
+ggplot(figure3f_data, aes(Percentage, label, fill = Benjamini)) +
+  geom_col(width = 0.8) +
+  facet_grid(
+    Direction ~ .,
+    scales = "free_y",
+    space = "free_y"
+  ) +
+  scale_fill_gradient(
+    low = "red",
+    high = "blue",
+    name = "Adjusted p-value"
+  ) +
+  scale_x_continuous(
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  labs(
+    title = "S5: Reactome enrichment",
+    subtitle = "DAVID results from separate up- and downregulated lists",
+    x = "DE genes / background genes in pathway (%)",
+    y = NULL,
+    caption = paste(
+      "Input DE lists: BH-adjusted p < 0.05.",
+      "One nonsignificant pathway is included for comparison with the paper."
+    )
+  ) +
+  theme_bw() +
+  theme(
+    legend.position = "left",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    strip.background = element_rect(fill = "white"),
+    strip.text.y = element_text(angle = 0),
+    plot.caption = element_text(hjust = 0)
+  )
 ```
 
 ### 1. Up- and downregulated genes
 
-> **Instructions:** Compare how many significant genes are up- and
-> downregulated in their findings and yours (using their significance
-> threshold). List how many you find vs. how many they report.
->
-> *Delete this instruction block once you've completed this section.*
-
 ```{r compare_counts}
 # Number of up- and downregulated genes at the authors' significance threshold
+sig_phase2 <- with(
+  phase2_table,
+  !is.na(padj) & padj < 0.01
+)
 
+comparison_counts <- data.frame(
+  Direction = c("Upregulated", "Downregulated"),
+  Your_results = c(
+    sum(sig_phase2 & phase2_table$log2FoldChange > 0),
+    sum(sig_phase2 & phase2_table$log2FoldChange < 0)
+  ),
+  Reported_in_paper = c(319, 412)
+)
+
+knitr::kable(
+  comparison_counts,
+  row.names = FALSE,
+  col.names = c(
+    "Direction",
+    "Your results: BH-adjusted p < 0.01",
+    "Paper: fdrtool FDR < 0.01"
+  )
+)
 ```
 
 |               | Your results | Reported in paper |
 |---------------|--------------|-------------------|
-| Upregulated   |              |                   |
-| Downregulated |              |                   |
+| Upregulated   |     329      |        319        |
+| Downregulated |     402      |        412        |
+
+At a Benjamini–Hochberg-adjusted p-value threshold of 0.01, my analysis identified 329 upregulated and 402 downregulated genes, compared with the authors’ reported 319 upregulated and 412 downregulated genes. Both analyses therefore identified 731 significant genes and showed more downregulated than upregulated genes. My analysis identified 10 more upregulated genes and 10 fewer downregulated genes. This close agreement supports a similar overall extent and direction of differential expression, although gene-level overlap would need to be examined to determine whether the same genes were identified. Additionally, the authors estimated FDR using fdrtool, whereas my analysis used DESeq2’s Benjamini–Hochberg adjustment; the numerical thresholds match, but the correction procedures differ.
+
+```{r paper_comparison_checks}
+# Selected genes emphasized in the paper
+paper_genes <- c(
+  "TYK2", "KRAS", "NEUROG3", "NKX2-2",
+  "INSM1", "NEUROD1", "ONECUT1", "PAX4", "PAX6"
+)
+
+gene_check <- phase2_table |>
+  dplyr::filter(gene_name %in% paper_genes) |>
+  dplyr::select(
+    gene_name, baseMean, log2FoldChange, pvalue, padj
+  )
+
+knitr::kable(gene_check, row.names = FALSE, digits = 5)
+
+# Related pathways, including nonsignificant results
+pathway_check <- as.data.frame(fgsea_results) |>
+  dplyr::filter(
+    grepl(
+      "BETA_CELL|RECEPTOR_TYROSINE_KINASE",
+      pathway,
+      ignore.case = TRUE
+    )
+  ) |>
+  dplyr::select(pathway, size, NES, pval, padj) |>
+  dplyr::arrange(padj)
+
+knitr::kable(pathway_check, row.names = FALSE, digits = 5)
+```
 
 ### 2. Enrichment comparison
 
-> **Instructions:** Compare their enrichment results with your
-> DAVID/Enrichr and fgsea analyses. Comment on any differences you
-> observe.
->
-> *Delete this instruction block once you've completed this section.*
+My DAVID enrichment results agreed with several pathways highlighted in the paper. Upregulated genes were enriched for extracellular matrix organization, integrin cell surface interactions, ECM proteoglycans, and receptor tyrosine kinase signaling; downregulated genes were enriched for neuronal-system functions and regulation of beta-cell development. Regulation of gene expression in beta cells did not meet the DAVID significance threshold (adjusted p = 0.0643). The fgsea results also supported negative enrichment of beta-cell development (NES = −2.04, adjusted p = 0.0104), but receptor tyrosine kinase signaling was not significant (adjusted p = 0.641). This difference shows that threshold-based overrepresentation and ranked GSEA do not necessarily identify the same pathways. Figure 3F uses DAVID results, with bar length representing the percentage of background pathway genes present in each directional DE list and color representing the Benjamini-adjusted p-value.
 
 ### 3. Sources of discrepancy
 
-> **Instructions:** List the candidate sources of discrepancy between
-> your results and theirs (e.g. genome and annotation versions, aligner,
-> filtering, normalization, thresholds, multiple testing correction).
-> Using the paper's methods as evidence, comment on at least two
-> candidate sources you believe contribute the most to the differences
-> you observe.
->
-> -   For each candidate source, propose a follow-up analysis or
->     experiment that would reveal whether it was the likely source of
->     the differences. **You do not need to actually do this analysis,
->     just propose how.**
->
-> *Delete this instruction block once you've completed this section.*
+Possible sources of discrepancy include annotation and aligner versions, read trimming, quantification, count filtering, normalization, significance thresholds, and enrichment methods. Quantification and multiple-testing correction are particularly plausible contributors to differences in significant-gene membership. The authors used featureCounts with exclusions for duplicates, chimeric reads, multimapping reads, and low mapping quality, whereas my pipeline used VERSE with its default counting behavior. I would quantify the same alignments with both approaches while holding annotation and downstream analysis constant. I would also compare fdrtool and Benjamini–Hochberg correction using the same underlying test results and tested gene set to determine whether correction method explains differences near the significance threshold.
+
+Enrichment methodology likely contributes to the pathway differences. The authors used separate upregulated and downregulated lists with clusterProfiler and Reactome, whereas fgsea tests the full ranked list, and my DAVID lists used adjusted p < 0.05. I would repeat overrepresentation analysis with matched gene lists, background, cutoff, and Reactome release, then compare it with fgsea. Other possibilities could be tested individually: compare trimmed and untrimmed reads, apply each count-filtering rule, and vary annotation or aligner version while keeping other settings fixed. Comparing size factors after harmonizing counts would help assess normalization. These checks would establish which choices affect the results rather than assuming their contribution.
+
 
 ## Comparing Interpretations
 
-> **Instructions (2-3 paragraphs):** Return to your first
-> interpretations about the major biological pathways implicated in the
-> results:
->
-> -   Did the authors emphasize any genes or pathways that were weak or
->     absent in your results? How strongly do you think their data
->     support those claims?
-> -   Which of your findings agree with the authors'? Does reaching the
->     same result through a different pipeline make you more or less
->     confident in it, and why?
->
-> *Delete this instruction block once you've completed this section.*
+My findings agreed with the authors’ conclusion that TYK2 loss affects pancreatic endocrine development. In Phase 1, I identified changes in developmental programs, extracellular interactions, and cell signaling. Consistent with the paper, NEUROG3 and NKX2-2 were significantly downregulated, with log2 fold changes of -0.91 and -0.95. Other developmental regulators, including INSM1, NEUROD1, ONECUT1, PAX4, and PAX6, were also downregulated. These changes, together with negative enrichment of regulation of beta-cell development, support reduced expression of genes involved in endocrine differentiation.
+
+Some pathways emphasized by the authors had weaker support in my results. Receptor tyrosine kinase signaling was significant in DAVID (adjusted p = 0.0238), but not in fgsea (adjusted p = 0.641). Regulation of gene expression in beta cells was not significant in either analysis. However, KRAS was significantly upregulated, with approximately 2.13-fold higher expression in experimental samples. The authors’ qRT-PCR, protein measurements, and TYK2 restoration experiments strengthen their claim that TYK2 regulates KRAS. However, restoring TYK2 did not significantly rescue NEUROG3 expression, leaving uncertainty about whether this intervention alone can restore the developmental program.
+
+Finding similar expression changes through a different pipeline increases my confidence that the main findings are not entirely dependent on particular analysis choices. However, both analyses used the same biological samples, so this agreement does not replace validation in independent cultures. Experimental replicate 3’s atypical expression profile and possible differences in cell composition also remain concerns. My original emphasis on extracellular matrix and integrin-associated changes remains supported, but further experiments would be needed to determine whether these changes contribute to the developmental differences or result from them.
+
 
 ## Conclusions
 
-> **Instructions (1-2 paragraphs):**
->
-> -   Compare your first conclusions with those made by the paper. Did
->     they propose any follow-up experiments or perform any validation?
->     What was different between what you proposed and what they did or
->     proposed in the text?
->
-> *Delete this instruction block once you've completed this section.*
+My initial conclusion was that the experimental condition altered developmental programs and extracellular interactions. This broadly agrees with the authors’ finding that TYK2 loss impairs endocrine precursor formation. My results supported reduced expression of endocrine developmental regulators and increased KRAS expression. However, my initial interpretation placed more emphasis on extracellular matrix and integrin-associated changes, while the authors focused on TYK2’s relationship with KRAS and endocrine differentiation. My analysis supports these expression patterns but does not establish how they are connected.
+
+The authors performed several experiments similar to those I proposed, including RT-qPCR, protein measurements, developmental-marker analysis, and single-cell RNA-seq. They also restored TYK2 expression to test its relationship with KRAS more directly. This reversed KRAS upregulation but did not significantly rescue NEUROG3 expression, leaving questions about how to restore endocrine development. In contrast, my proposed extracellular-matrix and integrin perturbations would test whether changes in cell interactions contribute to the developmental differences. These experiments would extend the study by examining a different possible contributor to the phenotype.
 
 # Session Info
 
