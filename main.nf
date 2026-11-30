@@ -14,8 +14,6 @@ include { CONCAT_CTS } from './modules/concat_cts/main.nf'
 workflow {
     main:
 
-    // FASTQC
-    // Read the samplesheet and create one record per sample
     samples_ch = channel
         .fromPath(params.full_reads, checkIfExists: true)
         .splitCsv(header: true)
@@ -26,7 +24,7 @@ workflow {
                 r2: file(row.r2, checkIfExists: true)
             )
         }
-    // Create 2 records per sample: 1 for R1 and 1 for R2
+    // Assess R1 and R2 separately while retaining their sample identity.
     fastqs_ch = samples_ch.flatMap { sample ->
         [
             record(name: sample.name, fastq: sample.r1),
@@ -35,7 +33,6 @@ workflow {
     }
     fastqc_ch = FASTQC(fastqs_ch)
 
-    // PARSE_GTF
     gene_map_ch = PARSE_GTF(
         file(params.gtf, checkIfExists: true)
     )
@@ -44,13 +41,10 @@ workflow {
         gtf: file(params.gtf, checkIfExists: true)
     )
 
-    // STAR_INDEX
     star_index_ch = STAR_INDEX(reference)
 
-    // STAR_ALIGN
     align_ch = STAR_ALIGN(samples_ch, star_index_ch)
 
-    // MULTIQC
     fastqc_zips_ch = fastqc_ch.map { result -> result.zip }
 
     star_logs_ch = align_ch.map { result -> result.log }
@@ -62,13 +56,11 @@ workflow {
 
     multiqc_ch = MULTIQC(qc_files_ch)
 
-    // VERSE
     verse_ch = VERSE(
         align_ch,
         file(params.gtf, checkIfExists: true)
     )
 
-    // CONCAT_CTS
     count_files_ch = verse_ch
         .collect()
         .map { files -> files.toSorted() }

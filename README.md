@@ -8,14 +8,14 @@ The analysis compares three control and three experimental samples. DESeq2 ident
 
 ![Volcano plot of experimental-versus-control expression differences](figures/volcano.png)
 
-The volcano plot uses the stricter adjusted p < 0.01 threshold for comparison with the original publication. The main exploratory analysis uses adjusted p < 0.05.
+The exploratory gene analysis and DAVID input lists use BH-adjusted p < 0.05. The volcano plot and publication-comparison counts use BH-adjusted p < 0.01. Enrichment results use pathway-adjusted p < 0.05.
 
 ## My contributions
 
-- Connected the Nextflow processing workflow, including STAR indexing/alignment, VERSE quantification, MultiQC aggregation, and count-matrix generation.
-- Wrote Python utilities to extract gene identifiers from GTF annotations and combine sample counts by gene ID, with checks for duplicate IDs, inconsistent gene sets, and invalid counts.
-- Performed DESeq2 analysis, sample-level QC, directional DAVID enrichment, and ranked fgsea analysis.
-- Interpreted an atypical experimental replicate and compared the expression and pathway results with the published TYK2 study.
+- Built the modular Nextflow workflow to preserve paired-read and sample identity through STAR alignment, VERSE quantification, and MultiQC reporting.
+- Wrote a count-matrix utility that joins genes by ID across differently ordered files and rejects duplicate IDs, inconsistent gene sets, missing values, and invalid counts. Wrote a GTF parser that preserves versioned gene IDs and checks conflicting names.
+- Analyzed raw counts with a condition-only DESeq2 model, defined an eligible-gene background for directional DAVID enrichment, and used the full eligible ranking for fgsea.
+- Used PCA, sample distances, assigned counts, and normalization factors to assess an atypical replicate, documented the decision to retain it, and compared the findings with the published TYK2 study.
 
 The project uses the workflow scaffold, report template, and tool containers supplied through Boston University's BF528 course. The commit history retains that foundation and the subsequent implementation.
 
@@ -32,7 +32,7 @@ The project uses the workflow scaffold, report template, and tool containers sup
 
 The publication-comparison counts come from a separate DESeq2 `results(alpha = 0.01)` extraction, which recalculates independent filtering for that threshold.
 
-Experimental replicate 3 showed an atypical PCA and sample-distance profile. All six samples were retained. The analysis discusses sample heterogeneity, limited covariate metadata, and the difference between enrichment and measured pathway activity.
+Experimental replicate 3 separated from the other experimental samples in PCA and sample-distance analysis. Its assigned-count depth and size factor were comparable, providing no clear technical basis for exclusion. All six samples were retained, with the differing profile limiting confidence in a consistent condition effect.
 
 Explore the [analysis source](rnaseq-analysis.Rmd), [rendered report](rnaseq-analysis.html), and [saved result tables](analysis_results/). Download the HTML report to view its figures, tables, code, and recorded R session information in a browser.
 

@@ -31,7 +31,6 @@ def read_counts(path):
 
     table.columns = ["gene_id", "count"]
 
-    # Remove a recognizable header, if present
     if table.iloc[0]["gene_id"].strip().lower() in {
         "gene", "gene_id", "geneid"
     }:
