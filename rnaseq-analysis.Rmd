@@ -1,5 +1,5 @@
 ---
-title: "Project 2: RNAseq"
+title: "TYK2 Loss and Pancreatic Endocrine Development"
 author: "Jenny Zhao"
 date: "11/6/2026"
 output:
@@ -7,8 +7,8 @@ output:
     toc: true
     toc_float: true
     number_sections: false
-editor_options: 
-  markdown: 
+editor_options:
+  markdown:
     wrap: 72
 ---
 
@@ -17,14 +17,14 @@ knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
 ```
 
 ```{r libraries}
-# Load the packages you use in this analysis here
+# Load analysis packages
 library(tidyverse)
 library(DESeq2)
 library(fgsea)
 ```
 
 ```{r load_data}
-# Read in your counts matrix, gene ID / name mapping, and sample metadata
+# Read the workflow-generated raw-count matrix
 counts <- read.csv(
   "results/counts_matrix.csv",
   row.names = 1,
@@ -41,18 +41,18 @@ stopifnot(
 )
 ```
 
-# Phase 1: Blind analysis
+# Exploratory Expression Analysis
 
 ## Experimental Design
 
-The given data set included 6 human cell-line RNA-seq samples, which were divided into 2 groups: 3 control replicates (control_rep1–3) and 3 experimental replicates (exp_rep1–3). Sample identifiers and paired-end FASTQ paths but no covariates relating to sex, batch, or sequencing run were provided in the sample metadata. This design can support a comparison of gene expression between the two conditions of control and experimental, using condition as the explanatory variable. Since there are only three replicates per group, detection of small or highly variable effects is limited, and the design is unable to detect effects or interactions relating to covariates, as none are provided. Potential confounders of this design include differences in genetic background, culture conditions, differentiation efficiency, and processing batch. These can not be accounted for statistically using the available supplied metadata.
+The dataset included 6 human cell-line RNA-seq samples, which were divided into 2 groups: 3 control replicates (control_rep1–3) and 3 experimental replicates (exp_rep1–3). Sample identifiers and paired-end FASTQ paths but no covariates relating to sex, batch, or sequencing run were provided in the sample metadata. This design can support a comparison of gene expression between the two conditions of control and experimental, using condition as the explanatory variable. Since there are only three replicates per group, detection of small or highly variable effects is limited, and the design is unable to detect effects or interactions relating to covariates, as none are provided. Potential confounders of this design include differences in genetic background, culture conditions, differentiation efficiency, and processing batch. These can not be accounted for statistically using the available supplied metadata.
 
 
 ## Methods
 
 ### Read processing and quantification
 
-A Nextflow workflow (version 26.10.4) was developed and tested using subsampled reads before processing the full paired-end dataset. Project-provided containers were executed through Singularity on the BU SCC. FastQC 0.12.1 assessed each of the 12 FASTQ files separately using default analysis settings. No adapter trimming or read filtering was performed. 
+A Nextflow workflow (version 26.10.4) was developed and tested using subsampled reads before processing the full paired-end dataset. Tool-specific containers were executed through Singularity on the BU SCC. FastQC 0.12.1 assessed each of the 12 FASTQ files separately using default analysis settings. No adapter trimming or read filtering was performed.
 
 STAR 2.7.11b generated a reference index from the supplied GRCh38 primary-assembly FASTA and GENCODE v45 primary-assembly GTF annotation. Index generation used --runMode genomeGenerate and --sjdbGTFfile, with remaining parameters at their defaults. Paired-end reads were aligned using the resulting index, --readFilesCommand zcat and --outSAMtype BAM Unsorted, with remaining parameters at their defaults. FastQC ZIP reports and STAR final alignment logs were combined using MultiQC 1.33 with default parameters.
 
@@ -258,7 +258,7 @@ knitr::kable(top10_display, row.names = FALSE, digits = 4)
 ```
 
 ```{r significant_genes}
-# Number of significant genes at your padj threshold, split into up- and downregulated
+# Count significant genes by expression-change direction
 significant <- !is.na(res_table$padj) & res_table$padj < 0.05
 
 de_summary <- data.frame(
@@ -459,7 +459,7 @@ The strongest support for this interpretation comes from agreement between DAVID
 
 An alternative explanation is that the groups differed in cell-state composition or differentiation efficiency, rather than showing only expression changes within equivalent cells. Experimental replicate 3 differed substantially from the other experimental replicates in both PCA and sample-distance analysis, despite comparable assigned-count depth and a size factor near 1. All samples were retained because there was no evidence of technical failure. However, this variability limits confidence in a consistent experimental response. Knowing the sample metadata would be helpful to understand this discrepancy.
 
-## Your Conclusions and Follow-up
+## Conclusions and Follow-up
 
 Overall, the experimental condition was associated with reduced expression of genes involved in developmental and signaling functions and increased expression of genes associated with extracellular matrix organization and cell interactions. These patterns were supported by both threshold-based enrichment and ranked GSEA. They provide hypotheses about the biological response, but do not establish a mechanism or distinguish changes within cells from differences in cell composition.
 
@@ -481,20 +481,20 @@ Overall, the experimental condition was associated with reduced expression of ge
 3. Test whether extracellular interactions contribute to the developmental phenotype. First validate the relevant matrix or integrin changes, then perturb a supported extracellular-matrix component or integrin interaction under controlled conditions. Measure developmental markers, viability, and representative expression changes. Reversal of the developmental phenotype would support a functional contribution from extracellular signaling; no reversal would suggest that the matrix-associated changes are consequences or parallel responses rather than a primary driver.
 
 
-# Phase 2: Informed analysis
+# Biological Context and Publication Comparison
 
 ## Introduction
 
 TYK2 encodes a kinase involved in cytokine signaling and is associated with susceptibility to type 1 diabetes. Chandra et al. (2022) investigated how TYK2 affects pancreatic endocrine development and responses to interferon-alpha. The authors compared wild-type and TYK2 knockout human induced pluripotent stem cells as they differentiated toward pancreatic endocrine cells. At stage 5, when endocrine precursors form, they observed differences between the two groups. Bulk RNA sequencing allowed them to measure gene-expression changes associated with TYK2 loss, while differential expression and pathway enrichment analyses identified affected genes and biological processes. These approaches helped the authors investigate why TYK2 loss impaired endocrine precursor formation.
 
-## Phase 2 Methods
-For Phase 2, DESeq2 results were extracted with alpha = 0.01, and genes with BH-adjusted p-values below 0.01 were counted separately by fold-change direction. Selected DAVID Reactome pathways were plotted using 100 × Count / Pop Hits, representing the percentage of background pathway genes present in each directional significant-gene list. Bar colors represented DAVID’s Benjamini-adjusted p-values. These DAVID lists retained the Phase 1 gene-selection threshold of adjusted p < 0.05.
+## Publication Comparison Methods
+For the publication comparison, DESeq2 results were extracted with alpha = 0.01, and genes with BH-adjusted p-values below 0.01 were counted separately by fold-change direction. Selected DAVID Reactome pathways were plotted using 100 × Count / Pop Hits, representing the percentage of background pathway genes present in each directional significant-gene list. Bar colors represented DAVID’s Benjamini-adjusted p-values. These DAVID lists retained the exploratory gene-selection threshold of adjusted p < 0.05.
 
-## Replicate Figures 3C and 3F
+## Differential Expression and Pathway Comparison
 
-```{r, volcano plot}
+```{r volcano_plot}
 # Volcano plot similar to figure 3C
-# Create Phase 2 results using the existing Phase 1 DESeq2 model
+# Create publication-comparison results using the existing DESeq2 model
 phase2_table <- as.data.frame(results(
   dds,
   contrast = c("condition", "experimental", "control"),
@@ -657,7 +657,7 @@ sig_phase2 <- with(
 
 comparison_counts <- data.frame(
   Direction = c("Upregulated", "Downregulated"),
-  Your_results = c(
+  Analysis_results = c(
     sum(sig_phase2 & phase2_table$log2FoldChange > 0),
     sum(sig_phase2 & phase2_table$log2FoldChange < 0)
   ),
@@ -669,13 +669,13 @@ knitr::kable(
   row.names = FALSE,
   col.names = c(
     "Direction",
-    "Your results: BH-adjusted p < 0.01",
+    "This analysis: BH-adjusted p < 0.01",
     "Paper: fdrtool FDR < 0.01"
   )
 )
 ```
 
-|               | Your results | Reported in paper |
+|               | This analysis | Reported in paper |
 |---------------|--------------|-------------------|
 | Upregulated   |     329      |        319        |
 | Downregulated |     402      |        412        |
@@ -725,7 +725,7 @@ Enrichment methodology likely contributes to the pathway differences. The author
 
 ## Comparing Interpretations
 
-My findings agreed with the authors’ conclusion that TYK2 loss affects pancreatic endocrine development. In Phase 1, I identified changes in developmental programs, extracellular interactions, and cell signaling. Consistent with the paper, NEUROG3 and NKX2-2 were significantly downregulated, with log2 fold changes of -0.91 and -0.95. Other developmental regulators, including INSM1, NEUROD1, ONECUT1, PAX4, and PAX6, were also downregulated. These changes, together with negative enrichment of regulation of beta-cell development, support reduced expression of genes involved in endocrine differentiation.
+My findings agreed with the authors’ conclusion that TYK2 loss affects pancreatic endocrine development. In the exploratory analysis, I identified changes in developmental programs, extracellular interactions, and cell signaling. Consistent with the paper, NEUROG3 and NKX2-2 were significantly downregulated, with log2 fold changes of -0.91 and -0.95. Other developmental regulators, including INSM1, NEUROD1, ONECUT1, PAX4, and PAX6, were also downregulated. These changes, together with negative enrichment of regulation of beta-cell development, support reduced expression of genes involved in endocrine differentiation.
 
 Some pathways emphasized by the authors had weaker support in my results. Receptor tyrosine kinase signaling was significant in DAVID (adjusted p = 0.0238), but not in fgsea (adjusted p = 0.641). Regulation of gene expression in beta cells was not significant in either analysis. However, KRAS was significantly upregulated, with approximately 2.13-fold higher expression in experimental samples. The authors’ qRT-PCR, protein measurements, and TYK2 restoration experiments strengthen their claim that TYK2 regulates KRAS. However, restoring TYK2 did not significantly rescue NEUROG3 expression, leaving uncertainty about whether this intervention alone can restore the developmental program.
 

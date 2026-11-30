@@ -12,7 +12,7 @@
 <meta name="author" content="Jenny Zhao" />
 
 
-<title>Project 2: RNAseq</title>
+<title>TYK2 Loss and Pancreatic Endocrine Development</title>
 
 <script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
 // be compatible with the behavior of Pandoc < 2.8).
@@ -1478,18 +1478,18 @@ border-radius: 0px;
 
 
 
-<h1 class="title toc-ignore">Project 2: RNAseq</h1>
+<h1 class="title toc-ignore">TYK2 Loss and Pancreatic Endocrine Development</h1>
 <h4 class="author">Jenny Zhao</h4>
 <h4 class="date">11/6/2026</h4>
 
 </div>
 
 
-<pre class="r"><code># Load the packages you use in this analysis here
+<pre class="r"><code># Load analysis packages
 library(tidyverse)
 library(DESeq2)
 library(fgsea)</code></pre>
-<pre class="r"><code># Read in your counts matrix, gene ID / name mapping, and sample metadata
+<pre class="r"><code># Read the workflow-generated raw-count matrix
 counts &lt;- read.csv(
   &quot;results/counts_matrix.csv&quot;,
   row.names = 1,
@@ -1504,11 +1504,11 @@ stopifnot(
   all(counts &gt;= 0),
   all(counts == floor(counts))
 )</code></pre>
-<div id="phase-1-blind-analysis" class="section level1">
-<h1>Phase 1: Blind analysis</h1>
+<div id="exploratory-expression-analysis" class="section level1">
+<h1>Exploratory Expression Analysis</h1>
 <div id="experimental-design" class="section level2">
 <h2>Experimental Design</h2>
-<p>The given data set included 6 human cell-line RNA-seq samples, which
+<p>The dataset included 6 human cell-line RNA-seq samples, which
 were divided into 2 groups: 3 control replicates (control_rep1–3) and 3
 experimental replicates (exp_rep1–3). Sample identifiers and paired-end
 FASTQ paths but no covariates relating to sex, batch, or sequencing run
@@ -1529,7 +1529,7 @@ supplied metadata.</p>
 <h3>Read processing and quantification</h3>
 <p>A Nextflow workflow (version 26.10.4) was developed and tested using
 subsampled reads before processing the full paired-end dataset.
-Project-provided containers were executed through Singularity on the BU
+Tool-specific containers were executed through Singularity on the BU
 SCC. FastQC 0.12.1 assessed each of the 12 FASTQ files separately using
 default analysis settings. No adapter trimming or read filtering was
 performed.</p>
@@ -2004,7 +2004,7 @@ knitr::kable(top10_display, row.names = FALSE, digits = 4)</code></pre>
 </tr>
 </tbody>
 </table>
-<pre class="r"><code># Number of significant genes at your padj threshold, split into up- and downregulated
+<pre class="r"><code># Count significant genes by expression-change direction
 significant &lt;- !is.na(res_table$padj) &amp; res_table$padj &lt; 0.05
 
 de_summary &lt;- data.frame(
@@ -2501,8 +2501,8 @@ was no evidence of technical failure. However, this variability limits
 confidence in a consistent experimental response. Knowing the sample
 metadata would be helpful to understand this discrepancy.</p>
 </div>
-<div id="your-conclusions-and-follow-up" class="section level2">
-<h2>Your Conclusions and Follow-up</h2>
+<div id="conclusions-and-follow-up" class="section level2">
+<h2>Conclusions and Follow-up</h2>
 <p>Overall, the experimental condition was associated with reduced
 expression of genes involved in developmental and signaling functions
 and increased expression of genes associated with extracellular matrix
@@ -2575,8 +2575,8 @@ than a primary driver.</p></li>
 </div>
 </div>
 </div>
-<div id="phase-2-informed-analysis" class="section level1">
-<h1>Phase 2: Informed analysis</h1>
+<div id="biological-context-and-publication-comparison" class="section level1">
+<h1>Biological Context and Publication Comparison</h1>
 <div id="introduction" class="section level2">
 <h2>Introduction</h2>
 <p>TYK2 encodes a kinase involved in cytokine signaling and is
@@ -2592,21 +2592,21 @@ analyses identified affected genes and biological processes. These
 approaches helped the authors investigate why TYK2 loss impaired
 endocrine precursor formation.</p>
 </div>
-<div id="phase-2-methods" class="section level2">
-<h2>Phase 2 Methods</h2>
-<p>For Phase 2, DESeq2 results were extracted with alpha = 0.01, and
+<div id="publication-comparison-methods" class="section level2">
+<h2>Publication Comparison Methods</h2>
+<p>For the publication comparison, DESeq2 results were extracted with alpha = 0.01, and
 genes with BH-adjusted p-values below 0.01 were counted separately by
 fold-change direction. Selected DAVID Reactome pathways were plotted
 using 100 × Count / Pop Hits, representing the percentage of background
 pathway genes present in each directional significant-gene list. Bar
 colors represented DAVID’s Benjamini-adjusted p-values. These DAVID
-lists retained the Phase 1 gene-selection threshold of adjusted p &lt;
+lists retained the exploratory gene-selection threshold of adjusted p &lt;
 0.05.</p>
 </div>
-<div id="replicate-figures-3c-and-3f" class="section level2">
-<h2>Replicate Figures 3C and 3F</h2>
+<div id="differential-expression-and-pathway-comparison" class="section level2">
+<h2>Differential Expression and Pathway Comparison</h2>
 <pre class="r"><code># Volcano plot similar to figure 3C
-# Create Phase 2 results using the existing Phase 1 DESeq2 model
+# Create publication-comparison results using the existing DESeq2 model
 phase2_table &lt;- as.data.frame(results(
   dds,
   contrast = c(&quot;condition&quot;, &quot;experimental&quot;, &quot;control&quot;),
@@ -2765,7 +2765,7 @@ sig_phase2 &lt;- with(
 
 comparison_counts &lt;- data.frame(
   Direction = c(&quot;Upregulated&quot;, &quot;Downregulated&quot;),
-  Your_results = c(
+  Analysis_results = c(
     sum(sig_phase2 &amp; phase2_table$log2FoldChange &gt; 0),
     sum(sig_phase2 &amp; phase2_table$log2FoldChange &lt; 0)
   ),
@@ -2777,7 +2777,7 @@ knitr::kable(
   row.names = FALSE,
   col.names = c(
     &quot;Direction&quot;,
-    &quot;Your results: BH-adjusted p &lt; 0.01&quot;,
+    &quot;This analysis: BH-adjusted p &lt; 0.01&quot;,
     &quot;Paper: fdrtool FDR &lt; 0.01&quot;
   )
 )</code></pre>
@@ -2790,7 +2790,7 @@ knitr::kable(
 <thead>
 <tr class="header">
 <th align="left">Direction</th>
-<th align="right">Your results: BH-adjusted p &lt; 0.01</th>
+<th align="right">This analysis: BH-adjusted p &lt; 0.01</th>
 <th align="right">Paper: fdrtool FDR &lt; 0.01</th>
 </tr>
 </thead>
@@ -2811,7 +2811,7 @@ knitr::kable(
 <thead>
 <tr class="header">
 <th></th>
-<th>Your results</th>
+<th>This analysis</th>
 <th>Reported in paper</th>
 </tr>
 </thead>
@@ -3048,7 +3048,7 @@ contribution.</p>
 <div id="comparing-interpretations" class="section level2">
 <h2>Comparing Interpretations</h2>
 <p>My findings agreed with the authors’ conclusion that TYK2 loss
-affects pancreatic endocrine development. In Phase 1, I identified
+affects pancreatic endocrine development. In the exploratory analysis, I identified
 changes in developmental programs, extracellular interactions, and cell
 signaling. Consistent with the paper, NEUROG3 and NKX2-2 were
 significantly downregulated, with log2 fold changes of -0.91 and -0.95.
