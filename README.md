@@ -10,12 +10,16 @@ The analysis compares three control and three experimental samples. DESeq2 ident
 
 The exploratory gene analysis and DAVID input lists use BH-adjusted p < 0.05. The volcano plot and publication-comparison counts use BH-adjusted p < 0.01. Enrichment results use pathway-adjusted p < 0.05.
 
+## Analysis approach
+
+I first performed a **blind analysis** using anonymized control and experimental labels, interpreting QC, differential expression, and enrichment before reviewing the perturbation and original study. I then performed an **informed analysis**, using the TYK2 study to contextualize the findings and compare them with the published results.
+
 ## My contributions
 
 - Built the modular Nextflow workflow to preserve paired-read and sample identity through STAR alignment, VERSE quantification, and MultiQC reporting.
 - Wrote a count-matrix utility that joins genes by ID across differently ordered files and rejects duplicate IDs, inconsistent gene sets, missing values, and invalid counts. Wrote a GTF parser that preserves versioned gene IDs and checks conflicting names.
 - Analyzed raw counts with a condition-only DESeq2 model, defined an eligible-gene background for directional DAVID enrichment, and used the full eligible ranking for fgsea.
-- Used PCA, sample distances, assigned counts, and normalization factors to assess an atypical replicate, documented the decision to retain it, and compared the findings with the published TYK2 study.
+- Used PCA, sample distances, assigned counts, and normalization factors to assess an atypical replicate and document its retention during blind analysis, then compared the findings with the TYK2 study during informed analysis.
 
 The project uses the workflow scaffold, report template, and tool containers supplied through Boston University's BF528 course. The commit history retains that foundation and the subsequent implementation.
 

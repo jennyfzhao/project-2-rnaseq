@@ -39,7 +39,9 @@ stopifnot(
 )
 ```
 
-# Exploratory Expression Analysis
+# Blind Analysis
+
+The analysis began blind to the experimental perturbation and the original publication. I assessed sample quality, differential expression, and enrichment using the control and experimental labels. After completing that interpretation, I reviewed the TYK2 study and compared the findings with its biological context and published results.
 
 ## Experimental Design
 
@@ -468,7 +470,7 @@ The expression and enrichment results motivate validation of endocrine-developme
 3. Test whether extracellular interactions contribute to the developmental phenotype. First validate the relevant matrix or integrin changes, then perturb a supported extracellular-matrix component or integrin interaction under controlled conditions. Measure developmental markers, viability, and representative expression changes. Reversal of the developmental phenotype would support a functional contribution from extracellular signaling; no reversal would suggest that the matrix-associated changes are consequences or parallel responses rather than a primary driver.
 
 
-# Biological Context and Publication Comparison
+# Informed Analysis
 
 ## Introduction
 
